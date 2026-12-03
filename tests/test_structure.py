@@ -28,6 +28,6 @@ def test_compat_modules_reexport_the_same_objects(old, new):
         assert getattr(old, name) is getattr(source, name), name
 
 
-@pytest.mark.parametrize("name", ["data", "eval", "models", "alerts", "viz"])
+@pytest.mark.parametrize("name", ["data", "eval", "models", "alerts", "scaling", "viz"])
 def test_subpackages_import(name):
     assert importlib.import_module(f"blindspot.{name}").__doc__
