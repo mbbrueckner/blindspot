@@ -20,57 +20,59 @@ Groups: `candidates` (the three small models we fine-tune), `reference` (`da3m_l
 ## Model selection (final comparison, 03.12.2026)
 
 We compared 14 pretrained models on the SANPO test split (20 sessions, 200 frames with obstacle annotation)
-and all own iPhone test recordings (every 10th frame, 483 frames). Run: `results/final_comparison/`
-(`run_eval.py --preset full`). Criterion: δ1 with ground scaling (no ground truth at run time) on our own
-recordings, mainly up to 5 m, against latency and size. Latency is measured on an RTX 5070 Ti.
+and all own iPhone test recordings (every 10th frame, 483 frames). Runs: `results/final_comparison/` (all 14
+models) and `results/final_comparison_v2/` (the four kept models, with gravity on SANPO from
+`camera_poses.csv` and frames without depth counted with δ1 = 0); the numbers of the dropped models below are
+recomputed from the cached predictions with that code. Criterion: δ1 with ground scaling (no ground truth at
+run time) on our own recordings, mainly up to 5 m, against latency and size. Latency is measured on an RTX
+5070 Ti.
 
-| Model | iPhone all | iPhone 0–2 m | iPhone 2–5 m | SANPO all | Latency | Params |
-|---|---|---|---|---|---|---|
-| **DA3 Metric L** | **0.80** (raw 0.86) | 0.75 | 0.82 | 0.84 | 25 ms | 334 M |
-| Metric3D L | 0.79 | 0.76 | 0.82 | 0.89 | 330 ms | 412 M |
-| **Metric3D S** | **0.69** | 0.61 | 0.77 | 0.84 | 59 ms | 38 M |
-| MoGe-2 S | 0.68 | 0.62 | 0.71 | 0.57 | 42 ms | 35 M |
-| **UniDepthV2 S** | **0.66** | 0.58 | 0.77 | 0.29 | 15 ms | 34 M |
-| Depth Pro | 0.64 | 0.59 | 0.67 | 0.42 | 307 ms | 952 M |
-| DA2 S (relative) | 0.55 | 0.42 | 0.74 | (0.12) | 19 ms | 25 M |
-| DA3 S (relative) | 0.55 | 0.41 | 0.75 | (0.13) | 13 ms | 34 M |
-| **ZipDepth** (relative) | **0.53** | 0.36 | 0.73 | (0.11) | 4 ms | 6 M |
-| DA2 Metric Indoor S | 0.52 | 0.45 | 0.60 | 0.66 | 17 ms | 25 M |
-| MiDaS S (relative) | 0.47 | 0.30 | 0.66 | (0.12) | 6 ms | 21 M |
-| YOLO26n-Depth | 0.46 | 0.39 | 0.57 | 0.68 | 6 ms | 6 M |
-| ZoeDepth | 0.38 | 0.39 | 0.39 | 0.28 | 70 ms | 345 M |
-| DA2 Metric Outdoor S | 0.08 | 0.02 | 0.16 | 0.44 | 17 ms | 25 M |
+| Model | iPhone all | iPhone 0–2 m | iPhone 2–5 m | SANPO all | SANPO 0–2 m | Latency | Params |
+|---|---|---|---|---|---|---|---|
+| **DA3 Metric L** | **0.80** (raw 0.86) | 0.75 | 0.82 | 0.83 | 0.64 | 25 ms | 334 M |
+| Metric3D L | 0.79 | 0.76 | 0.82 | 0.87 | 0.78 | 330 ms | 412 M |
+| **Metric3D S** | **0.69** | 0.61 | 0.77 | 0.83 | 0.60 | 59 ms | 38 M |
+| MoGe-2 S | 0.68 | 0.62 | 0.71 | 0.71 | 0.63 | 42 ms | 35 M |
+| **UniDepthV2 S** | **0.66** | 0.58 | 0.77 | 0.34 | 0.26 | 15 ms | 34 M |
+| Depth Pro | 0.64 | 0.59 | 0.67 | 0.42 | 0.34 | 307 ms | 952 M |
+| DA3 S (relative) | 0.55 | 0.41 | 0.75 | 0.59 | 0.50 | 13 ms | 34 M |
+| DA2 S (relative) | 0.55 | 0.42 | 0.74 | 0.60 | 0.34 | 19 ms | 25 M |
+| DA2 Metric Indoor S | 0.52 | 0.45 | 0.60 | 0.66 | 0.48 | 17 ms | 25 M |
+| **ZipDepth** (relative) | **0.51** | 0.35 | 0.73 | 0.55 | 0.28 | 4 ms | 6 M |
+| MiDaS S (relative) | 0.47 | 0.30 | 0.66 | 0.55 | 0.30 | 6 ms | 21 M |
+| YOLO26n-Depth | 0.46 | 0.39 | 0.57 | 0.69 | 0.48 | 6 ms | 6 M |
+| ZoeDepth | 0.38 | 0.39 | 0.39 | 0.43 | 0.46 | 70 ms | 345 M |
+| DA2 Metric Outdoor S | 0.08 | 0.02 | 0.16 | 0.44 | 0.10 | 17 ms | 25 M |
 
-SANPO numbers in parentheses are not meaningful: the run loaded no gravity for SANPO, so ground scaling of
-relative models assumed a level camera, while the chest camera looks 5-23 degrees down (DA2 S: 99.5 %
-successful fits, δ1 0.12; with the oracle affine alignment 0.95). Since then the SANPO loader takes gravity
-from `camera_poses.csv` (download it with `download_sanpo.py`). Recomputed from the cached predictions, δ1
-with ground scaling on SANPO becomes 0.55 for ZipDepth (0.28 up to 2 m), 0.59 for DA3 S (0.50), 0.60 for
-DA2 S (0.34); among the metric models MoGe-2 S (0.71) and ZoeDepth (0.43) gain, the others change by
-less than 0.05.
+In the first run SANPO had no gravity, so ground scaling of relative models assumed a level camera while the
+chest camera looks 5-23 degrees down: δ1 0.11-0.13 for all relative models despite more than 93 % successful
+fits (DA2 S with the oracle affine alignment: 0.95). With the camera poses this is fixed; on the phone the IMU
+provides gravity. Counting frames without depth costs ZipDepth 0.01 on our recordings (10 of 474 frames, before
+the first valid fit of a recording).
 
 On our recordings the Pareto front of accuracy against GPU latency is ZipDepth, DA3 S, UniDepthV2 S and DA3
 Metric L. We keep three small candidates for fine-tuning and one large reference:
 
 - **ZipDepth:** the smallest and fastest model by far (6 M parameters, 4 ms, 98 MB memory), the natural
   candidate for the phone. With ground scaling almost as good as DA2 S, DA3 S and DA2 Metric Indoor S
-  (0.53 against 0.52–0.55) at a third to a fifth of their latency. Its depth structure is good (oracle
+  (0.51 against 0.52–0.55, 0.55 on SANPO like the other relative models) at a third to a fifth of their
+  latency. Its depth structure is good (oracle
   affine δ1 0.88 on iPhone, 0.91 on SANPO); what is missing is the scale, which fine-tuning on metric
-  labels can add. Weak point: near range (0.36 up to 2 m).
+  labels can add. Weak point: near range (0.35 up to 2 m).
 - **UniDepthV2 S:** the fastest metric model with good accuracy (0.66 at 15 ms), on the Pareto front. Its
   weakness on SANPO is a scale bias, not the structure (raw 0.20, oracle median 0.96): the predicted
-  scale lies outside the plausible range of the ground fit (0.5–1.6), so 64 % of the fits are rejected.
+  scale lies outside the plausible range of the ground fit (0.5–1.6), so 59 % of the fits are rejected.
   That is exactly what fine-tuning corrects.
 - **Metric3D S:** not on the Pareto front (DA3 Metric L is faster and more accurate on the GPU), but the most
-  robust small model: good on both datasets (0.69 / 0.84) and already usable without scaling on SANPO
+  robust small model: good on both datasets (0.69 / 0.83) and already usable without scaling on SANPO
   (raw 0.80). With 38 M instead of 334 M parameters it is likely faster than DA3 Metric L on the phone.
 - **DA3 Metric L** (reference, not fine-tuned): the most accurate model on our recordings, too large for the
   phone. It is the upper bound and the teacher: it produces metric pseudo-labels on any number of own videos
   for fine-tuning the small models (ZipDepth needs metric labels to learn a scale).
 
-DA3 S is on the Pareto front but dropped: only +0.03 δ1 over ZipDepth on our recordings (also in the near
-range) at three times the latency and five times the size. With gravity on SANPO it is better there in the
-near range (0.50 against 0.28 up to 2 m), which is the main argument for it.
+DA3 S is on the Pareto front but dropped: only +0.04 δ1 over ZipDepth on our recordings (+0.06 up to 2 m) at
+three times the latency and five times the size. On SANPO it is clearly better in the near range (0.50 against
+0.28 up to 2 m), which is the main argument for it.
 Metric3D L and Depth Pro are too slow (> 300 ms), MoGe-2 S is dominated by Metric3D S except for latency, and
 the rest is clearly less accurate. Their wrappers (MiDaS, Hugging Face, YOLO, MoGe) are in the git history
 before the commit that removed them.
