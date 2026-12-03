@@ -1,11 +1,10 @@
 """Computes all metrics from cached predictions, so they can be recomputed without running the models.
 
 The central data structure is a list of *frame records*, one per (model, frame, alignment, depth
-range), with the frame's tags. Aggregation is a mean over frames (as in
-:func:`~blindspot.eval.runner.evaluate_variant`), skipping frames without valid reference pixels in that
-range. A frame for which the system has no depth at all (a relative model before its first ground fit)
-is not skipped: it counts with δ1 = 0 (no pixel is right), while AbsRel and RMSE are undefined for it;
-``n_no_depth`` counts these frames.
+range), with the frame's tags. Aggregation is a mean over frames, skipping frames without valid
+reference pixels in that range. A frame for which the system has no depth at all (a relative model before
+its first ground fit) is not skipped: it counts with δ1 = 0 (no pixel is right), while AbsRel and RMSE are
+undefined for it; ``n_no_depth`` counts these frames.
 
 Ground scaling (WP 2.2) is fitted once per model and frame by :func:`ground_fits` and then used both as
 the ``ground`` alignment and for the alert variants "model + ground scaling".
@@ -35,15 +34,6 @@ MULTI_VALUE_TAGS = ("obstacles",)
 def alignments_for(kind: str, alignments: Sequence[str] = ALIGNMENTS) -> list[str]:
     """Alignment modes that make sense for a model kind ("raw" only for metric models)."""
     return [a for a in alignments if a != "raw" or kind == "metric"]
-
-
-def primary_alignment(kind: str) -> str:
-    """Alignment used for panels and headline numbers: raw for metric, affine for relative models.
-
-    Relative models predict disparity up to scale *and shift*, so a single scale factor (median) cannot
-    fit them; affine alignment in disparity is the standard protocol for them.
-    """
-    return "raw" if kind == "metric" else "affine"
 
 
 def sequence_of(sample: Sample) -> str:
@@ -299,7 +289,8 @@ def score_warnings(
             in it (relative models too, ground scaling makes them metric).
 
     Returns:
-        Rows with ``variant``, ``model``, ``logic``, ``dataset``, ``alert_rate``, ``n_frames``,
+        Rows with ``variant`` (e.g. "m3d_s+ground+corridor"), ``model`` (cache name or "reference"),
+        ``scaling`` ("raw" or "ground"), ``logic``, ``dataset``, ``alert_rate``, ``n_frames``,
         ``n_annotated`` and the metrics of :func:`~blindspot.eval.metrics.warning_metrics`.
     """
     rows = []
@@ -335,7 +326,8 @@ def score_warnings(
                 rows.append(
                     {
                         "variant": f"{model}+{logic}",
-                        "model": model,
+                        "model": cache_name or "reference",
+                        "scaling": "ground" if scaled else "raw",
                         "logic": logic,
                         "dataset": dataset,
                         "alert_rate": float(np.mean([bool(a) for a in alerts])),
@@ -419,7 +411,6 @@ __all__ = [
     "distance_curves",
     "ground_fits",
     "ground_summary",
-    "primary_alignment",
     "score_frames",
     "score_warnings",
     "sequence_of",

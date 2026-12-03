@@ -1,4 +1,4 @@
-"""Runs the depth model evaluation (WP 2.1) and writes report and figures to results/<run-name>/.
+"""Runs the depth model evaluation (WP 2.1) and writes figures and metrics.csv to results/<run-name>/.
 
 Examples::
 
@@ -6,8 +6,8 @@ Examples::
     uv run python scripts/run_eval.py --preset full --run-name m1_full
     uv run python scripts/run_eval.py --preset full --models mobile,m3d_s --datasets iphone --device cpu
 
-Predictions are cached in results/cache, so a second run with the same models only recomputes metrics,
-report and figures. On Apple Silicon set ``PYTORCH_ENABLE_MPS_FALLBACK=1``.
+Predictions are cached in results/cache, so a second run with the same models only recomputes metrics
+and figures. On Apple Silicon set ``PYTORCH_ENABLE_MPS_FALLBACK=1``.
 """
 
 import argparse
