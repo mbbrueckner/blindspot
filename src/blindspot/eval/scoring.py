@@ -2,7 +2,10 @@
 
 The central data structure is a list of *frame records*, one per (model, frame, alignment, depth
 range), with the frame's tags. Aggregation is a mean over frames (as in
-:func:`~blindspot.eval.runner.evaluate_variant`), skipping frames without valid pixels in that range.
+:func:`~blindspot.eval.runner.evaluate_variant`), skipping frames without valid reference pixels in that
+range. A frame for which the system has no depth at all (a relative model before its first ground fit)
+is not skipped: it counts with δ1 = 0 (no pixel is right), while AbsRel and RMSE are undefined for it;
+``n_no_depth`` counts these frames.
 
 Ground scaling (WP 2.2) is fitted once per model and frame by :func:`ground_fits` and then used both as
 the ``ground`` alignment and for the alert variants "model + ground scaling".
@@ -66,7 +69,8 @@ def ground_fits(
 
     One :class:`~blindspot.scaling.ground.GroundScaler` per model and sequence: a frame without ground
     keeps the raw prediction (metric models) or the last valid fit of the same recording (relative
-    models). Uses the frame's up vector (ARKit) where the sample has one, otherwise a level camera.
+    models). Uses the frame's up vector (ARKit, SANPO poses) where the sample has one, otherwise a level
+    camera.
 
     Args:
         models: Model name -> kind ("metric" or "relative").
@@ -111,7 +115,8 @@ def score_frames(
         max_depth: Largest reference depth in meters, also used for alignment fits.
         bin_m: Bin width of the error-over-distance curve.
         ground: Fits from :func:`ground_fits`; without them the ``ground`` alignment is skipped. Frames
-            whose fit gives no depth (relative model, no valid fit yet) count with zero valid pixels.
+            whose fit gives no depth (relative model, no valid fit yet) get ``no_depth`` and δ1 = 0 in
+            every range with reference pixels.
 
     Returns:
         (frame records, binned) where ``binned[(model, dataset, alignment)] = (sums, counts)`` of the
@@ -134,7 +139,10 @@ def score_frames(
                 else:
                     aligned, fit = align(pred, s.depth, mode, max_depth)
                 aligned = clip_depth(aligned, max_depth)
-                for rng, m in range_metrics(aligned, s.depth).items():
+                metrics = range_metrics(aligned, s.depth)
+                if not np.isfinite(aligned).any():
+                    _mark_no_depth(metrics, s.depth)
+                for rng, m in metrics.items():
                     records.append(
                         {
                             "model": name,
@@ -157,6 +165,14 @@ def score_frames(
     return records, {k: (v[0], v[1]) for k, v in binned.items()}
 
 
+def _mark_no_depth(metrics: dict[str, dict], gt: np.ndarray) -> None:
+    """Marks the ranges of a frame without any predicted depth that have reference pixels (δ1 = 0)."""
+    reference = range_metrics(np.ones_like(gt), gt)
+    for rng, m in metrics.items():
+        if reference[rng]["n_pixels"] > 0:
+            m |= {"delta1": 0.0, "no_depth": True}
+
+
 def _mean(values: list[float]) -> float:
     return float(np.mean(values)) if values else float("nan")
 
@@ -171,8 +187,9 @@ def aggregate(
         keys: Record keys to group by.
 
     Returns:
-        One dict per group with the key values, the mean of each metric over frames with valid pixels,
-        ``n_frames`` (frames with valid pixels) and ``n_pixels`` (sum).
+        One dict per group with the key values, the mean of each metric over the counted frames,
+        ``n_frames`` (counted frames: valid pixels, or no depth at all, see the module description),
+        ``n_no_depth`` (frames without depth, in δ1 with 0, not in AbsRel and RMSE) and ``n_pixels`` (sum).
     """
     groups: dict[tuple, list[dict]] = defaultdict(list)
     for r in records:
@@ -180,9 +197,15 @@ def aggregate(
     out = []
     for key, rs in groups.items():
         valid = [r for r in rs if r["n_pixels"] > 0]
+        missing = [r for r in rs if r.get("no_depth")]
         row = dict(zip(keys, key))
-        row |= {m: _mean([r[m] for r in valid]) for m in METRICS}
-        row |= {"n_frames": len(valid), "n_pixels": int(sum(r["n_pixels"] for r in rs))}
+        row |= {m: _mean([r[m] for r in valid]) for m in ("abs_rel", "rmse")}
+        row["delta1"] = _mean([r["delta1"] for r in valid + missing])
+        row |= {
+            "n_frames": len(valid) + len(missing),
+            "n_no_depth": len(missing),
+            "n_pixels": int(sum(r["n_pixels"] for r in rs)),
+        }
         out.append(row)
     return out
 

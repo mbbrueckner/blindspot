@@ -27,9 +27,9 @@ NOTES = [
     "**Ground scaling (WP 2.2)** needs no ground truth: per frame, a RANSAC plane in the lower part of "
     "the image gives the camera height in prediction units, and the measured camera height (manifest, "
     "else 1.30 m) turns it into the scale (metric models). Relative models get disparity scale and shift "
-    "from the ground pixels and the gravity direction (ARKit; a level camera where none is measured, e.g. "
+    "from the ground pixels and the gravity direction (ARKit for the iPhone, the camera poses for "
     "SANPO). Frames without a valid fit keep the raw prediction (metric) or reuse the last valid fit of "
-    "the recording (relative; no depth before the first one, scored as frames without valid pixels).",
+    "the recording (relative; no depth before the first one, scored with δ1 = 0).",
     "**Metrics.** Mean over frames of AbsRel, RMSE (m) and δ1 (share of pixels with max(p/g, g/p) < 1.25), "
     "per reference depth range (0-2, 2-5, 5-10 m and all up to 10 m). Frames without valid pixels in a range "
     "are left out of that range. After alignment, predictions are clipped to [0.001 m, 10 m] (standard "
