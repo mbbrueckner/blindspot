@@ -4,7 +4,8 @@ Columns: ``dataset``, ``model``, ``variant``, ``range``, ``metric``, ``value``. 
 of number, so it can be filtered or pivoted in a spreadsheet and quoted exactly in texts:
 
 * depth error: ``variant`` = alignment (raw, ground, median, affine), ``range`` = depth range, metrics
-  ``abs_rel``, ``rmse``, ``delta1``, ``n_frames``;
+  ``abs_rel``, ``rmse``, ``delta1``, ``n_frames``, ``n_no_depth`` (frames without any depth, counted in
+  δ1 with 0, see :mod:`blindspot.eval.scoring`);
 * performance: ``variant`` and ``range`` empty, ``dataset`` empty (measured once per model), metrics
   ``params_m``, ``load_s``, ``latency_ms``, ``latency_p95_ms``, ``fps``, ``peak_mem_mb``;
 * ground scaling: ``variant`` = "ground", metrics from :func:`blindspot.eval.scoring.ground_summary`;
@@ -20,7 +21,7 @@ from pathlib import Path
 from typing import Optional, Sequence
 
 COLUMNS = ("dataset", "model", "variant", "range", "metric", "value")
-DEPTH_METRICS = ("abs_rel", "rmse", "delta1", "n_frames")
+DEPTH_METRICS = ("abs_rel", "rmse", "delta1", "n_frames", "n_no_depth")
 PERF_METRICS = {
     "params_m": lambda p: p["n_params"] / 1e6 if p.get("n_params") else None,
     "load_s": lambda p: p.get("load_s"),
@@ -73,7 +74,8 @@ def metric_rows(
     """
     rows = []
     for r in summary:
-        rows += [_row(r["dataset"], r["model"], r["alignment"], r["range"], m, r[m]) for m in DEPTH_METRICS]
+        key = (r["dataset"], r["model"], r["alignment"], r["range"])
+        rows += [_row(*key, m, r.get(m)) for m in DEPTH_METRICS]
     for model, p in perf.items():
         if p:
             rows += [_row("", model, "", "", m, fn(p)) for m, fn in PERF_METRICS.items()]
