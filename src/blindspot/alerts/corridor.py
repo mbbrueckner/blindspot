@@ -6,8 +6,9 @@ and rotated by the camera pitch into a gravity-aligned frame. A pixel is an obst
     * inside the corridor: lateral offset ``|x| <= half_width_m`` in front of the walker,
     * within ``warn_range_m`` (horizontal distance),
     * between ``min_height_m`` and ``max_height_m`` above the ground, which removes the floor and things
-      above head height. The ground height comes from the camera height; there is no ground-plane fit
-      yet (WP 2.2), so a wrong pitch makes the floor look like an obstacle or hides low obstacles.
+      above head height. The ground height comes from the camera height and the fixed pitch; the
+      ground plane fitted by WP 2.2 (:mod:`blindspot.scaling.ground`) is not used here yet (WP 3.4), so
+      a wrong pitch makes the floor look like an obstacle or hides low obstacles.
 
 The image is split into thirds (left, center, right, as in the evaluation). A third raises an alert if
 it has at least ``min_pixel_fraction`` of its pixels as obstacle points; the alert distance is the

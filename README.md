@@ -24,12 +24,15 @@ src/blindspot/
     registry.py        short names, groups (tier1, mobile, camera, ...), lazy construction
     midas.py, hf.py (Depth Anything V2, ZoeDepth, Depth Pro), metric3d.py, yolo.py, zipdepth.py,
     moge.py, unidepth.py, da3.py, constant.py (constant 6 m lower bound)
+  scaling/           metric scale without ground truth (WP 2.2)
+    ground.py          ground scaling: RANSAC ground plane + camera height (metric models), disparity
+                       scale and shift from the ground and gravity (relative models), fallback per sequence
   alerts/            alert logic (WP 3.1)
     corridor.py        walking corridor in 3D and alerts per image third
     naive.py           naive baseline without corridor
   eval/              evaluation framework (WP 5.1, 2.1)
     metrics.py         depth error (per depth range, binned by distance), alert metrics, latency
-    alignment.py       raw, median and affine alignment (the last two are an oracle)
+    alignment.py       raw, ground, median and affine alignment (the last two are an oracle)
     timing.py          latency with warm-up and device synchronization, peak memory
     cache.py           prediction cache (results/cache/<model>/<frame>.npy, float16)
     runner.py          variants (rgb, intrinsics) -> (depth, alerts); runs models and fills the cache
@@ -160,8 +163,14 @@ Predictions are cached in `results/cache/<model>/` (float16), so a second run on
 figures and report (seconds). `--recompute` ignores the cache. A model that fails to load or run is listed
 with its reason and the run continues.
 
-What is measured: AbsRel, RMSE and δ1 per depth range (0-2, 2-5, 5-10 m, all) with three alignments
-(`raw` for metric models; `median` and `affine` use the ground truth and are an oracle upper bound),
+What is measured: AbsRel, RMSE and δ1 per depth range (0-2, 2-5, 5-10 m, all) with four alignments
+(`raw` for metric models; `ground`, the ground scaling of WP 2.2, for all models; `median` and `affine` use
+the ground truth and are an oracle upper bound), how well ground scaling worked (fit rate, fallbacks, scale
+error against the oracle, plane pitch against ARKit gravity),
 AbsRel binned over distance, parameters, load time, latency (mean, p95, FPS, after warm-up, device
 synchronized) and peak memory, and alert metrics (recall, false alarm rate, direction, distance error) of
-"metric model + corridor" and "+ naive baseline" once obstacle annotations exist.
+"metric model + corridor" and "+ naive baseline", raw and ground-scaled, once obstacle annotations exist.
+
+Ground scaling uses the camera height from the manifest (`camera_height_m`, otherwise `--camera-height`,
+default 1.30 m) and, for the iPhone recordings, the gravity direction from the ARKit poses. Its parameters
+are `GroundConfig` in `blindspot/scaling/ground.py`.
