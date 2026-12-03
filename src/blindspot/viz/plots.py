@@ -1,7 +1,8 @@
 """Performance figures of an evaluation run, for the report and for slides.
 
 "Scaled" always means one scale factor per frame from the reference depth (median alignment). It is an
-oracle, but it is what ground scaling (WP 2.2) will try to deliver, and it treats every model the same way.
+oracle, the upper bound of what ground scaling (WP 2.2) can deliver, and it treats every model the same way.
+:func:`raw_vs_scaled` also shows the ground-scaled values.
 Every function writes ``<stem>.png`` and ``<stem>.pdf`` and returns False if there is nothing to plot.
 """
 
@@ -162,36 +163,64 @@ def accuracy_vs_latency(
 
 
 def raw_vs_scaled(summary, infos: dict, dataset: str, stem: Path) -> bool:
-    """Per model: δ1 of the raw metric output and after one scale factor per frame (dumbbell chart).
+    """Per model: δ1 raw, with ground scaling (WP 2.2) and with the oracle scale factor per frame.
 
-    Relative models have no raw value; they are shown with the scaled value only.
+    Raw and ground scaling are what the system delivers at run time; the oracle (median alignment) is the
+    upper bound of any single scale factor. Relative models have no raw value.
     """
     table = _lookup(summary)
     rows = []
     for name, info in infos.items():
         scaled = _value(table, name, dataset, SCALED)
         if scaled is not None:
-            rows.append((scaled, _value(table, name, dataset, "raw"), name, style.group_of(info)))
+            rows.append(
+                (
+                    scaled,
+                    _value(table, name, dataset, "raw"),
+                    _value(table, name, dataset, "ground"),
+                    name,
+                    style.group_of(info),
+                )
+            )
     if not rows:
         return False
-    rows.sort(key=lambda r: (r[0], r[2]))
+    rows.sort(key=lambda r: (r[0], r[3]))
     style.setup()
-    fig, ax = plt.subplots(figsize=(8, 0.42 * len(rows) + 1.4))
-    for i, (scaled, raw, name, group) in enumerate(rows):
+    fig, ax = plt.subplots(figsize=(8, 0.5 * len(rows) + 1.6))
+    for i, (scaled, raw, ground, name, group) in enumerate(rows):
         color = style.GROUP_COLORS[group]
-        if raw is not None:
-            ax.plot([raw, scaled], [i, i], color=color, alpha=0.45, linewidth=3, solid_capstyle="round")
-            ax.scatter(raw, i, s=60, color=style.SURFACE, edgecolors=color, linewidths=2, zorder=3)
-            ax.text(raw - 0.012, i, f"{raw:.2f}", ha="right", va="center", fontsize=8, color=style.INK_MUTED)
-        ax.scatter(scaled, i, s=70, color=color, zorder=3)
-        ax.text(
-            scaled + 0.012, i, f"{scaled:.2f}", ha="left", va="center", fontsize=8, color=style.INK_SECONDARY
+        values = [v for v in (raw, ground, scaled) if v is not None]
+        ax.plot(
+            [min(values), max(values)], [i, i], color=color, alpha=0.3, linewidth=3, solid_capstyle="round"
         )
-    ax.set_yticks(range(len(rows)), [style.short_name(r[2]) for r in rows])
+        if raw is not None:
+            ax.scatter(raw, i, s=60, color=style.SURFACE, edgecolors=color, linewidths=2, zorder=3)
+            ax.text(
+                raw,
+                i - 0.3,
+                f"{raw:.2f}",
+                ha="center",
+                va="top",
+                fontsize=8,
+                color=style.INK_MUTED,
+            )
+        if ground is not None:
+            ax.scatter(
+                ground, i, s=70, marker="D", color=color, edgecolors=style.INK, linewidths=0.8, zorder=4
+            )
+            ax.text(ground, i + 0.32, f"{ground:.2f}", ha="center", va="bottom", fontsize=8, color=style.INK)
+        ax.scatter(scaled, i, s=70, color=color, alpha=0.55, zorder=3)
+        ax.text(
+            max(values) + 0.015, i, f"{scaled:.2f}", ha="left", va="center", fontsize=8, color=style.INK_MUTED
+        )
+    ax.set_yticks(range(len(rows)), [style.short_name(r[3]) for r in rows])
+    ax.set_ylim(-0.6, len(rows) - 0.1)
     ax.grid(axis="y", visible=False)
-    ax.set_xlim(-0.04, 1.06)
+    ax.set_xlim(-0.04, 1.08)
     ax.set_xlabel("δ1 (share of pixels within 25 % of the true depth)")
-    ax.set_title(f"Raw output vs. one scale factor per frame ({style.dataset_label(dataset)})", loc="left")
+    ax.set_title(
+        f"Raw output vs. ground scaling vs. oracle scale ({style.dataset_label(dataset)})", loc="left"
+    )
     handles = [
         Line2D(
             [],
@@ -205,9 +234,26 @@ def raw_vs_scaled(summary, infos: dict, dataset: str, stem: Path) -> bool:
             label="raw (meters as predicted)",
         ),
         Line2D(
-            [], [], marker="o", linestyle="", markersize=8, color=style.INK_MUTED, label="with scale factor"
+            [],
+            [],
+            marker="D",
+            linestyle="",
+            markersize=7,
+            color=style.INK_MUTED,
+            markeredgecolor=style.INK,
+            label="ground scaling (no ground truth)",
         ),
-    ] + _group_legend({r[3] for r in rows})
+        Line2D(
+            [],
+            [],
+            marker="o",
+            linestyle="",
+            markersize=8,
+            color=style.INK_MUTED,
+            alpha=0.55,
+            label="oracle scale factor (upper bound)",
+        ),
+    ] + _group_legend({r[4] for r in rows})
     style.bottom_legend(ax, handles)
     style.save(fig, stem)
     return True

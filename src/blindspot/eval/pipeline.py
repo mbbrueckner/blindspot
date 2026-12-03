@@ -25,6 +25,7 @@ from blindspot.eval.alignment import ALIGNMENTS
 from blindspot.eval.cache import PredictionCache
 from blindspot.eval.runner import predict_models
 from blindspot.models import registry
+from blindspot.scaling.ground import GroundConfig
 
 
 @dataclass
@@ -52,7 +53,9 @@ class RunConfig:
         recompute: Ignore cached predictions.
         max_depth: Largest reference depth that counts (meters).
         annotations: Obstacle annotation JSON files (frame_id -> boxes).
-        corridor: Parameters of the alert logic.
+        corridor: Parameters of the alert logic; its ``camera_height_m`` is also the camera height of
+            ground scaling for frames without a measured height (manifest).
+        ground: Parameters of the ground fit (WP 2.2).
         figures: Write figures (needs matplotlib).
         highlight: Models shown in the error-over-distance figure (comma-separated; missing ones are skipped).
         results_root: Parent folder of the run folders.
@@ -80,6 +83,7 @@ class RunConfig:
     max_depth: float = 10.0
     annotations: list[Path] = field(default_factory=list)
     corridor: CorridorConfig = field(default_factory=CorridorConfig)
+    ground: GroundConfig = field(default_factory=GroundConfig)
     figures: bool = True
     highlight: str = "unidepth2_s,m3d_s,da2m_in_s,da2_s,zipdepth,da3m_l"
     results_root: Path = Path("results")
@@ -221,13 +225,16 @@ def run(cfg: RunConfig, log: Callable[[str], None] = print) -> Path:
         if statuses[n]["status"] == "failed" and statuses[n]["n_predicted"] + statuses[n]["n_cached"] > 0:
             usable[n] = statuses[n]["info"]["kind"]
 
+    log("Ground scaling ...")
+    fits = scoring.ground_fits(usable, samples, cache, cfg.ground, cfg.corridor.camera_height_m)
     log("Scoring ...")
-    records, binned = scoring.score_frames(usable, samples, cache, ALIGNMENTS, cfg.max_depth)
+    records, binned = scoring.score_frames(usable, samples, cache, ALIGNMENTS, cfg.max_depth, ground=fits)
     summary = scoring.aggregate(records)
     by_tag = scoring.aggregate_by_tag(records)
     curves = scoring.distance_curves(binned)
+    ground = scoring.ground_summary(fits, samples, records)
     metric_models = [n for n, k in usable.items() if k == "metric"]
-    warnings = scoring.score_warnings(metric_models, samples, cache, ALERT_LOGICS, cfg.corridor)
+    warnings = scoring.score_warnings(metric_models, samples, cache, ALERT_LOGICS, cfg.corridor, ground=fits)
     primary = {n: scoring.primary_alignment(k) for n, k in usable.items()}
     ds_names = sorted({s.tags.get("dataset", "?") for s in samples})
     infos = {n: statuses[n]["info"] for n in usable}
@@ -238,7 +245,18 @@ def run(cfg: RunConfig, log: Callable[[str], None] = print) -> Path:
         figures = _make_figures(cfg, summary, by_tag, curves, infos, perf, ds_names, fig_dir, log)
 
     report = _build_report(
-        cfg, device, data_info, statuses, model_names, summary, by_tag, warnings, primary, ds_names, figures
+        cfg,
+        device,
+        data_info,
+        statuses,
+        model_names,
+        summary,
+        by_tag,
+        warnings,
+        primary,
+        ds_names,
+        figures,
+        ground,
     )
     rep.write_json(
         out / "report.json",
@@ -256,6 +274,8 @@ def run(cfg: RunConfig, log: Callable[[str], None] = print) -> Path:
             "by_tag": by_tag,
             "distance_curves": curves,
             "warnings": warnings,
+            "ground": ground,
+            "ground_fits": [{"model": m, "frame_id": f, **fit.to_dict()} for (m, f), fit in fits.items()],
             "frames": [{k: v for k, v in r.items()} for r in records],
             "figures": [str(p) for p, _ in figures],
         },
@@ -290,7 +310,7 @@ def _make_figures(
             ),
             (
                 "raw_vs_scaled",
-                "δ1 of the raw metric output vs. with one scale factor per frame",
+                "δ1 of the raw output, with ground scaling and with the oracle scale factor per frame",
                 lambda stem: plots.raw_vs_scaled(summary, infos, ds, stem),
             ),
             (
@@ -320,7 +340,18 @@ def _make_figures(
 
 
 def _build_report(
-    cfg, device, data_info, statuses, model_names, summary, by_tag, warnings, primary, ds_names, figures
+    cfg,
+    device,
+    data_info,
+    statuses,
+    model_names,
+    summary,
+    by_tag,
+    warnings,
+    primary,
+    ds_names,
+    figures,
+    ground,
 ) -> rep.Report:
     """Assembles the report blocks."""
     r = rep.Report(f"Blind Spot depth evaluation: {cfg.run_name}")
@@ -379,6 +410,19 @@ def _build_report(
             if rows:
                 r.h(3, f"Alignment {rep.ALIGNMENT_LABELS[mode]}")
                 r.table(headers, rows)
+        gs = [g for g in ground if g["dataset"] == ds and g["model"] in primary]
+        if gs:
+            r.h(3, "Ground scaling (WP 2.2)")
+            r.p(
+                "Fit rate: share of frames with their own valid ground fit; the others keep the raw "
+                "prediction (metric) or use the last valid fit of the recording (relative). Scale "
+                "error: median |s_ground / s_oracle - 1| over the frames with their own fit (metric "
+                "models, oracle = median alignment). Pitch error: fitted plane vs. ARKit gravity."
+            )
+            r.table(
+                rep.GROUND_HEADERS,
+                [rep.ground_row(g) for n in scored for g in gs if g["model"] == n],
+            )
         tag_rows = [t for t in by_tag if t["dataset"] == ds and t["alignment"] == primary.get(t["model"])]
         tags = sorted({(t["tag"], t["value"]) for t in tag_rows if t["tag"] in scoring.GROUP_TAGS})
         if tags:
@@ -441,4 +485,6 @@ def _build_report(
                 r.figure(path, caption)
     r.h(2, "Corridor configuration")
     r.table(["parameter", "value"], [[k, v] for k, v in cfg.corridor.to_dict().items()])
+    r.h(2, "Ground scaling configuration")
+    r.table(["parameter", "value"], [[k, v] for k, v in cfg.ground.to_dict().items()])
     return r
