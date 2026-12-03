@@ -19,8 +19,8 @@ Two cases:
   ``1 / d = a * D + b`` with ``D = 1 / pseudo-depth``. On the ground ``1 / d = -(up . r) / H``, a linear
   function of the pixel position. The prediction alone shows a linear function as well, but with three
   observable numbers for four unknowns (a, b and the two angles of the normal): the horizon cannot be
-  located. The normal must therefore come from gravity (ARKit offline, the IMU live); then ``a`` and
-  ``b`` follow from a robust line fit of ``-(up . r) / H`` against ``D`` over the ground pixels.
+  located. The normal must therefore come from gravity (ARKit or SANPO poses offline, the IMU live); then
+  ``a`` and ``b`` follow from a robust line fit of ``-(up . r) / H`` against ``D`` over the ground pixels.
 
 Without a gravity measurement, a level camera (``up = (0, -1, 0)``) is assumed. For metric models the
 expected ``up`` only bounds the plane normal (``max_tilt_deg``), so a wall is not taken for the ground;

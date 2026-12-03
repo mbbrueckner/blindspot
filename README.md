@@ -166,11 +166,12 @@ with its reason and the run continues.
 What is measured: AbsRel, RMSE and δ1 per depth range (0-2, 2-5, 5-10 m, all) with four alignments
 (`raw` for metric models; `ground`, the ground scaling of WP 2.2, for all models; `median` and `affine` use
 the ground truth and are an oracle upper bound), how well ground scaling worked (fit rate, fallbacks, scale
-error against the oracle, plane pitch against ARKit gravity),
+error against the oracle, plane pitch against the measured gravity),
 AbsRel binned over distance, parameters, load time, latency (mean, p95, FPS, after warm-up, device
 synchronized) and peak memory, and alert metrics (recall, false alarm rate, direction, distance error) of
 "metric model + corridor" and "+ naive baseline", raw and ground-scaled, once obstacle annotations exist.
 
 Ground scaling uses the camera height from the manifest (`camera_height_m`, otherwise `--camera-height`,
-default 1.30 m) and, for the iPhone recordings, the gravity direction from the ARKit poses. Its parameters
+default 1.30 m) and the gravity direction from the camera poses (ARKit for the iPhone recordings,
+`camera_poses.csv` for SANPO; without them a level camera is assumed). Its parameters
 are `GroundConfig` in `blindspot/scaling/ground.py`.

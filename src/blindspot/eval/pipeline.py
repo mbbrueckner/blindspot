@@ -417,7 +417,7 @@ def _build_report(
                 "Fit rate: share of frames with their own valid ground fit; the others keep the raw "
                 "prediction (metric) or use the last valid fit of the recording (relative). Scale "
                 "error: median |s_ground / s_oracle - 1| over the frames with their own fit (metric "
-                "models, oracle = median alignment). Pitch error: fitted plane vs. ARKit gravity."
+                "models, oracle = median alignment). Pitch error: fitted plane vs. measured gravity."
             )
             r.table(
                 rep.GROUND_HEADERS,

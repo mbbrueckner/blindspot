@@ -63,8 +63,8 @@ class Sample:
         tags: Grouping labels for reports, e.g. ``{"dataset": "iphone", "env": "out", "scene": "sidewalk"}``.
             Multiple values of one tag are joined with "-" (e.g. ``"obstacles": "bollard-bike"``).
         up: Unit vector pointing up (against gravity) in camera coordinates (x right, y down, z forward),
-            measured by the device (ARKit offline, IMU live); ``None`` if unknown. Used by ground scaling
-            (WP 2.2); it is a sensor reading available at run time, not ground truth.
+            measured by the device (ARKit or SANPO camera poses offline, IMU live); ``None`` if unknown.
+            Used by ground scaling (WP 2.2); it is a sensor reading available at run time, not ground truth.
     """
 
     frame_id: str

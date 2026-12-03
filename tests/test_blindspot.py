@@ -390,6 +390,7 @@ def test_plan_session_with_masks_keeps_only_human_frames(monkeypatch):
     monkeypatch.setattr(mod, "_get", lambda url: json.dumps(kinds).encode())
     names = [n for n, _ in mod.plan_session("real", "s1", 1, 10, masks=True)]
     assert f"{left}/segmentation_masks/000006.png" in names and f"{left}/video_frames/000003.png" not in names
+    assert "sanpo-real/s1/camera_chest/camera_poses.csv" in names  # gravity for ground scaling
     assert (
         f"{left}/video_frames/000012.png" not in names
         and f"{left}/frame_segmentation_annotation_type.json" in names

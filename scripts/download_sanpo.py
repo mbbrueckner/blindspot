@@ -1,7 +1,8 @@
 """Downloads a small, reproducible SANPO subset (WP 1.2) over HTTPS, without gcloud.
 
-Per session only ``description.json`` and the images and depth of the left chest camera are
-downloaded, and of those only every ``--stride``-th frame, at most ``--max-frames`` per session.
+Per session only ``description.json``, the camera poses (gravity for ground scaling) and the images and
+depth of the left chest camera are downloaded, and of those only every ``--stride``-th frame, at most
+``--max-frames`` per session.
 Sessions are drawn with a fixed seed from the official split lists. Without ``--yes`` the script
 only counts and downloads nothing.
 
@@ -91,7 +92,8 @@ def plan_session(
         return []
     depth = [(f"{left}/depth_maps/{Path(n).stem}.float16.gz", 0) for n, _ in chosen]
     mask_files = [(f"{left}/segmentation_masks/{Path(n).stem}.png", 0) for n, _ in chosen] if masks else []
-    return [(f"{base}/description.json", 0)] + extra + chosen + depth + mask_files
+    poses = [(f"{base}/{CHEST}/camera_poses.csv", 0)]
+    return [(f"{base}/description.json", 0)] + poses + extra + chosen + depth + mask_files
 
 
 def main() -> None:
