@@ -41,10 +41,13 @@ recordings, mainly up to 5 m, against latency and size. Latency is measured on a
 | ZoeDepth | 0.38 | 0.39 | 0.39 | 0.28 | 70 ms | 345 M |
 | DA2 Metric Outdoor S | 0.08 | 0.02 | 0.16 | 0.44 | 17 ms | 25 M |
 
-SANPO numbers in parentheses are not meaningful: SANPO has no gravity vector, so ground scaling of relative
-models assumes a level camera, while the chest camera looks down (DA2 S: 99.5 % successful fits, δ1 0.12;
-with the oracle affine alignment 0.95). On the phone the IMU provides gravity, so for relative models only
-the iPhone column counts.
+SANPO numbers in parentheses are not meaningful: the run loaded no gravity for SANPO, so ground scaling of
+relative models assumed a level camera, while the chest camera looks 5-23 degrees down (DA2 S: 99.5 %
+successful fits, δ1 0.12; with the oracle affine alignment 0.95). Since then the SANPO loader takes gravity
+from `camera_poses.csv` (download it with `download_sanpo.py`). Recomputed from the cached predictions, δ1
+with ground scaling on SANPO becomes 0.55 for ZipDepth (0.28 up to 2 m), 0.59 for DA3 S (0.50), 0.60 for
+DA2 S (0.34); among the metric models MoGe-2 S (0.71) and ZoeDepth (0.43) gain, the others change by
+less than 0.05.
 
 On our recordings the Pareto front of accuracy against GPU latency is ZipDepth, DA3 S, UniDepthV2 S and DA3
 Metric L. We keep three small candidates for fine-tuning and one large reference:
@@ -65,8 +68,9 @@ Metric L. We keep three small candidates for fine-tuning and one large reference
   phone. It is the upper bound and the teacher: it produces metric pseudo-labels on any number of own videos
   for fine-tuning the small models (ZipDepth needs metric labels to learn a scale).
 
-DA3 S is on the Pareto front but dropped: only +0.03 δ1 over ZipDepth (also in the near range) at three
-times the latency and five times the size, and a second relative model adds nothing ZipDepth does not cover.
+DA3 S is on the Pareto front but dropped: only +0.03 δ1 over ZipDepth on our recordings (also in the near
+range) at three times the latency and five times the size. With gravity on SANPO it is better there in the
+near range (0.50 against 0.28 up to 2 m), which is the main argument for it.
 Metric3D L and Depth Pro are too slow (> 300 ms), MoGe-2 S is dominated by Metric3D S except for latency, and
 the rest is clearly less accurate. Their wrappers (MiDaS, Hugging Face, YOLO, MoGe) are in the git history
 before the commit that removed them.
