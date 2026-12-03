@@ -3,8 +3,8 @@
 Examples::
 
     uv run python scripts/run_eval.py --preset smoke
-    uv run python scripts/run_eval.py --preset full --run-name m1_full
-    uv run python scripts/run_eval.py --preset full --models mobile,m3d_s --datasets iphone --device cpu
+    uv run python scripts/run_eval.py --preset full --run-name final_comparison
+    uv run python scripts/run_eval.py --preset full --models main --datasets iphone --device cpu
 
 Predictions are cached in results/cache, so a second run with the same models only recomputes metrics
 and figures. On Apple Silicon set ``PYTORCH_ENABLE_MPS_FALLBACK=1``.

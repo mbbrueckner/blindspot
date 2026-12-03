@@ -10,7 +10,6 @@ from pathlib import Path
 
 from blindspot.models.base import DepthModel, ModelInfo
 
-_HF = "extra: models"
 _GITHUB_ZIPDEPTH = "extra: github (zipdepth @ git+https://github.com/fabiotosi92/ZipDepth)"
 
 # name -> (info, "module:Class", constructor kwargs)
@@ -21,89 +20,7 @@ def _register(info: ModelInfo, target: str, **kwargs) -> None:
     _SPECS[info.name] = (info, target, kwargs)
 
 
-# ---- Tier 1 ----
-_register(
-    ModelInfo(
-        "midas_s",
-        "MiDaS v2.1 Small",
-        "MiDaS",
-        "relative",
-        False,
-        "torch.hub intel-isl/MiDaS:v3_1 MiDaS_small",
-        notes="input 256 px (long side), outputs relative disparity",
-    ),
-    "blindspot.models.midas:MiDaS",
-    hub_model="MiDaS_small",
-)
-_register(
-    ModelInfo(
-        "da2_s",
-        "Depth Anything V2 Small",
-        "Depth Anything V2",
-        "relative",
-        False,
-        "depth-anything/Depth-Anything-V2-Small-hf",
-        notes="input 518 px (short side), relative disparity",
-    ),
-    "blindspot.models.hf:HFDepth",
-    model_id="depth-anything/Depth-Anything-V2-Small-hf",
-    output="disparity",
-)
-_register(
-    ModelInfo(
-        "da2m_in_s",
-        "Depth Anything V2 Metric Indoor Small",
-        "Depth Anything V2",
-        "metric",
-        False,
-        "depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf",
-        notes="fine-tuned on Hypersim, max 20 m",
-    ),
-    "blindspot.models.hf:HFDepth",
-    model_id="depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf",
-    output="depth",
-)
-_register(
-    ModelInfo(
-        "da2m_out_s",
-        "Depth Anything V2 Metric Outdoor Small",
-        "Depth Anything V2",
-        "metric",
-        False,
-        "depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf",
-        notes="fine-tuned on Virtual KITTI 2, max 80 m",
-    ),
-    "blindspot.models.hf:HFDepth",
-    model_id="depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf",
-    output="depth",
-)
-_register(
-    ModelInfo(
-        "m3d_s",
-        "Metric3D v2 ViT-S",
-        "Metric3D v2",
-        "metric",
-        True,
-        "torch.hub yvanyin/metric3d metric3d_vit_small",
-        install="extra: models (needs mmengine, no mmcv)",
-        notes="input 616x1064, canonical focal 1000 px",
-    ),
-    "blindspot.models.metric3d:Metric3D",
-    hub_model="metric3d_vit_small",
-)
-_register(
-    ModelInfo(
-        "yolo26n",
-        "YOLO26n-Depth",
-        "YOLO26 Depth",
-        "metric",
-        False,
-        "ultralytics yolo26n-depth.pt",
-        notes="input 768 px",
-    ),
-    "blindspot.models.yolo:YOLODepth",
-    weights="yolo26n-depth.pt",
-)
+# ---- Fine-tuning candidates (chosen in the final comparison, see docs/models.md) ----
 _register(
     ModelInfo(
         "zipdepth",
@@ -116,22 +33,6 @@ _register(
         notes="input 384 px (short side), relative disparity",
     ),
     "blindspot.models.zipdepth:ZipDepth",
-)
-
-# ---- Tier 2 ----
-_register(
-    ModelInfo(
-        "moge2_s",
-        "MoGe-2 ViT-S",
-        "MoGe-2",
-        "metric",
-        True,
-        "Ruicheng/moge-2-vits-normal",
-        install="separate env, see docs/models.md",
-        env="moge",
-    ),
-    "blindspot.models.moge:MoGe2",
-    model_id="Ruicheng/moge-2-vits-normal",
 )
 _register(
     ModelInfo(
@@ -149,17 +50,20 @@ _register(
 )
 _register(
     ModelInfo(
-        "depthpro",
-        "Depth Pro",
-        "Depth Pro",
+        "m3d_s",
+        "Metric3D v2 ViT-S",
+        "Metric3D v2",
         "metric",
         True,
-        "apple/DepthPro-hf",
-        notes="input 1536x1536, focal from our intrinsics instead of the predicted FOV",
+        "torch.hub yvanyin/metric3d metric3d_vit_small",
+        install="extra: models (needs mmengine, no mmcv)",
+        notes="input 616x1064, canonical focal 1000 px",
     ),
-    "blindspot.models.hf:DepthProHF",
-    model_id="apple/DepthPro-hf",
+    "blindspot.models.metric3d:Metric3D",
+    hub_model="metric3d_vit_small",
 )
+
+# ---- Accuracy reference and teacher (too large for the phone) ----
 _register(
     ModelInfo(
         "da3m_l",
@@ -172,53 +76,8 @@ _register(
         env="da3",
         notes="metric depth = focal * output / 300",
     ),
-    "blindspot.models.da3:DA3",
+    "blindspot.models.da3:DA3Metric",
     model_id="depth-anything/DA3METRIC-LARGE",
-    metric=True,
-)
-_register(
-    ModelInfo(
-        "da3_s",
-        "Depth Anything 3 Small",
-        "Depth Anything 3",
-        "relative",
-        False,
-        "depth-anything/DA3-SMALL",
-        install="separate env, see docs/models.md",
-        env="da3",
-        notes="relative depth (not disparity)",
-    ),
-    "blindspot.models.da3:DA3",
-    model_id="depth-anything/DA3-SMALL",
-    metric=False,
-)
-_register(
-    ModelInfo(
-        "zoedepth",
-        "ZoeDepth NYU+KITTI",
-        "ZoeDepth",
-        "metric",
-        False,
-        "Intel/zoedepth-nyu-kitti",
-        notes="routes indoor/outdoor heads automatically",
-    ),
-    "blindspot.models.hf:HFDepth",
-    model_id="Intel/zoedepth-nyu-kitti",
-    output="depth",
-)
-_register(
-    ModelInfo(
-        "m3d_l",
-        "Metric3D v2 ViT-L",
-        "Metric3D v2",
-        "metric",
-        True,
-        "torch.hub yvanyin/metric3d metric3d_vit_large",
-        install="extra: models (needs mmengine, no mmcv)",
-        notes="input 616x1064, canonical focal 1000 px",
-    ),
-    "blindspot.models.metric3d:Metric3D",
-    hub_model="metric3d_vit_large",
 )
 
 # ---- Baselines ----
@@ -237,25 +96,23 @@ _register(
     depth_m=6.0,
 )
 
-TIER1 = ("midas_s", "da2_s", "da2m_in_s", "da2m_out_s", "m3d_s", "yolo26n", "zipdepth")
+CANDIDATES = ("zipdepth", "unidepth2_s", "m3d_s")
+REFERENCE = ("da3m_l",)
 BASELINES = ("constant",)
-TIER2 = ("moge2_s", "unidepth2_s", "depthpro", "da3m_l", "da3_s", "zoedepth", "m3d_l")
 
 GROUPS: dict[str, tuple[str, ...]] = {
-    "tier1": TIER1,
-    "tier2": TIER2,
+    # small models we fine-tune
+    "candidates": CANDIDATES,
+    # large model as an accuracy reference and teacher
+    "reference": REFERENCE,
     "baseline": BASELINES,
-    # small enough to be candidates for the phone (< 30 M parameters)
-    "mobile": ("midas_s", "yolo26n", "zipdepth", "da2_s", "da2m_in_s", "da2m_out_s"),
     # use the focal length we pass in
     "camera": tuple(n for n, (i, _, _) in _SPECS.items() if i.uses_intrinsics),
-    # large models as an accuracy reference
-    "reference": ("depthpro", "da3m_l", "m3d_l"),
     "metric": tuple(n for n, (i, _, _) in _SPECS.items() if i.kind == "metric"),
     "relative": tuple(n for n, (i, _, _) in _SPECS.items() if i.kind == "relative"),
     # runnable in the project environment (no separate env)
     "main": tuple(n for n, (i, _, _) in _SPECS.items() if i.env == "main"),
-    "all": TIER1 + TIER2 + BASELINES,
+    "all": CANDIDATES + REFERENCE + BASELINES,
 }
 
 
@@ -279,7 +136,7 @@ def resolve(selection: str | list[str]) -> list[str]:
     """Expands group names and model names into a list of unique model names.
 
     Args:
-        selection: Comma-separated string or list of model and group names, e.g. "tier1,depthpro".
+        selection: Comma-separated string or list of model and group names, e.g. "candidates,da3m_l".
 
     Returns:
         Model names in the given order, without duplicates.

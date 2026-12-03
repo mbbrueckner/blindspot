@@ -59,7 +59,7 @@ class RunConfig:
     """
 
     run_name: str
-    models: str = "tier1"
+    models: str = "main"
     datasets: tuple[str, ...] = ("sanpo", "iphone")
     sanpo_root: Path = Path("data/sanpo/real")
     sanpo_sessions: Optional[list[str]] = None
@@ -81,7 +81,7 @@ class RunConfig:
     corridor: CorridorConfig = field(default_factory=CorridorConfig)
     ground: GroundConfig = field(default_factory=GroundConfig)
     figures: bool = True
-    highlight: str = "unidepth2_s,m3d_s,da2m_in_s,da2_s,zipdepth,da3m_l"
+    highlight: str = "zipdepth,unidepth2_s,m3d_s,da3m_l"
     results_root: Path = Path("results")
     cache_root: Path = Path("results/cache")
 
@@ -92,7 +92,7 @@ SANPO_TEST_ANNOTATIONS = Path("planning/annotations/sanpo_real_test.json")
 PRESETS: dict[str, dict] = {
     # 3 SANPO frames and the first own recording (every 30th frame, at most 5): checks the whole chain.
     "smoke": {
-        "models": "tier1",
+        "models": "main",
         "sanpo_max_frames": 3,
         "iphone_max_recordings": 1,
         "iphone_stride": 30,

@@ -9,7 +9,7 @@ A model is loaded once (:meth:`DepthModel.load`) and then predicts one image at 
       (see :mod:`blindspot.eval.alignment`).
 
 Models get the camera intrinsics of the input image. Models that use the focal length (Metric3D,
-Depth Pro, MoGe, UniDepth, DA3 Metric) scale them to their own input resolution. Models never see
+UniDepth, DA3 Metric) scale them to their own input resolution. Models never see
 the ground truth.
 """
 
@@ -28,9 +28,9 @@ class ModelInfo:
     """Static description of a model (available without importing torch).
 
     Attributes:
-        name: Short registry name, e.g. "da2_s".
-        label: Display name, e.g. "Depth Anything V2 Small".
-        family: Model family, e.g. "Depth Anything V2".
+        name: Short registry name, e.g. "m3d_s".
+        label: Display name, e.g. "Metric3D v2 ViT-S".
+        family: Model family, e.g. "Metric3D v2".
         kind: "metric" (meters) or "relative" (pseudo-depth, needs alignment).
         uses_intrinsics: True if the model uses the focal length we pass in.
         source: Weights (Hugging Face ID, torch hub repo or URL), pinned where possible.

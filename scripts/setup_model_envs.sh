@@ -3,14 +3,12 @@
 # (docs/models.md). Each env gets torch, the blindspot core package and the model package installed
 # with --no-deps plus only the modules its inference code imports, all pinned to tested commits.
 #
-# Usage: bash scripts/setup_model_envs.sh [moge] [unidepth] [da3]   (no argument: all three)
-# Then fill the prediction cache, e.g.: envs/moge/bin/python scripts/predict.py --models moge2_s --preset full
+# Usage: bash scripts/setup_model_envs.sh [unidepth] [da3]   (no argument: both)
+# Then fill the prediction cache, e.g.: envs/da3/bin/python scripts/predict.py --models da3m_l --preset full
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PY=3.12
-MOGE="moge @ git+https://github.com/microsoft/MoGe.git@74fbce054ebed49800de42d0ad0e83495065719a"
-UTILS3D="utils3d_moge @ git+https://github.com/EasternJournalist/utils3d-moge.git@62f09d58509485564e24d5d9f6aac9ee9ebc0c37"
 UNIDEPTH="unidepth @ git+https://github.com/lpiccinelli-eth/UniDepth.git@8d8cfe4c7ee15297099983607febf0d4f32eb3d6"
 DA3="depth-anything-3 @ git+https://github.com/ByteDance-Seed/Depth-Anything-3.git@3d835ec1a5802d64a8b8b15f817a1ab54809bfe4"
 
@@ -18,12 +16,6 @@ make_env() {  # name, extra packages...
   local name=$1; shift
   uv venv -q --allow-existing "envs/$name" --python "$PY"
   uv pip install -q --python "envs/$name/bin/python" torch torchvision huggingface-hub -e . "$@"
-}
-
-setup_moge() {
-  make_env moge scipy
-  uv pip install -q --python envs/moge/bin/python --no-deps "$MOGE" "$UTILS3D"
-  envs/moge/bin/python -c "from moge.model.v2 import MoGeModel" && echo "moge: ok"
 }
 
 setup_unidepth() {
@@ -42,5 +34,5 @@ setup_da3() {
 }
 
 targets=("$@")
-[ ${#targets[@]} -eq 0 ] && targets=(moge unidepth da3)
+[ ${#targets[@]} -eq 0 ] && targets=(unidepth da3)
 for t in "${targets[@]}"; do "setup_$t"; done

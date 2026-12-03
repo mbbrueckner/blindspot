@@ -141,19 +141,12 @@ def test_device_cpu_path_works_without_gpu():
 
 
 def test_registry_groups_and_resolution():
-    assert set(registry.GROUPS["tier1"]) == {
-        "midas_s",
-        "da2_s",
-        "da2m_in_s",
-        "da2m_out_s",
-        "m3d_s",
-        "yolo26n",
-        "zipdepth",
-    }
+    assert registry.GROUPS["candidates"] == ("zipdepth", "unidepth2_s", "m3d_s")
+    assert registry.GROUPS["main"] == ("zipdepth", "m3d_s", "constant")
     assert set(registry.GROUPS["all"]) == set(registry.names())
     assert all(registry.info(n).uses_intrinsics for n in registry.GROUPS["camera"])
     assert all(registry.info(n).kind in ("metric", "relative") for n in registry.names())
-    assert registry.resolve("tier1,m3d_s,depthpro")[-1] == "depthpro"
-    assert len(registry.resolve("tier1,m3d_s")) == 7  # no duplicates
+    assert registry.resolve("candidates,m3d_s,da3m_l")[-1] == "da3m_l"
+    assert len(registry.resolve("candidates,m3d_s")) == 3  # no duplicates
     with pytest.raises(KeyError, match="neither"):
         registry.resolve("nope")

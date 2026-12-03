@@ -34,20 +34,10 @@ DATASET_LABELS = {"iphone": "own recordings", "sanpo": "SANPO"}
 TAG_VALUE_LABELS = {"in": "indoor", "out": "outdoor", "trans": "transition"}
 
 SHORT_NAMES = {
-    "midas_s": "MiDaS S",
-    "da2_s": "DA2 S",
-    "da2m_in_s": "DA2 Metric Indoor S",
-    "da2m_out_s": "DA2 Metric Outdoor S",
-    "m3d_s": "Metric3D S",
-    "yolo26n": "YOLO26n",
     "zipdepth": "ZipDepth",
-    "moge2_s": "MoGe-2 S",
     "unidepth2_s": "UniDepthV2 S",
-    "depthpro": "Depth Pro",
+    "m3d_s": "Metric3D S",
     "da3m_l": "DA3 Metric L",
-    "da3_s": "DA3 S",
-    "zoedepth": "ZoeDepth",
-    "m3d_l": "Metric3D L",
 }
 
 
