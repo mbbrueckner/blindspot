@@ -7,7 +7,7 @@ import pytest
 
 from blindspot.alerts import ALERT_LOGICS, CorridorConfig
 from blindspot.core import Intrinsics, Sample
-from blindspot.data import stray
+from blindspot.data import sanpo, stray
 from blindspot.eval import scoring
 from blindspot.eval.cache import PredictionCache
 from blindspot.models.base import disparity_to_pseudo_depth
@@ -157,6 +157,22 @@ def test_up_from_quaternion():
     assert math.degrees(math.asin(-up[2])) == pytest.approx(10, abs=1e-6)
 
 
+def test_sanpo_loader_takes_up_from_camera_poses(tmp_path):
+    from conftest import write_sanpo_session
+
+    session = write_sanpo_session(tmp_path, n_frames=2)
+    assert sanpo.load_sample(session, 0).up is None  # no camera_poses.csv: level camera assumed
+    # SANPO world has y down: a level camera is the identity, a camera tilted down by 15 degrees is a
+    # rotation about its x axis by -15 degrees.
+    t = math.radians(-15) / 2
+    lines = ["tracking_state,pos_x,pos_y,pos_z,q_x,q_y,q_z,q_w", "TrackingState.READY,0,0,0,0,0,0,1"]
+    lines.append(f"TrackingState.READY,0,0,0,{math.sin(t)},0,0,{math.cos(t)}")
+    (session / "camera_chest" / "camera_poses.csv").write_text("\n".join(lines) + "\n")
+    assert sanpo.load_sample(session, 0).up == pytest.approx((0, -1, 0), abs=1e-9)
+    up = sanpo.load_sample(session, 1).up
+    assert math.degrees(math.asin(-up[2])) == pytest.approx(15, abs=1e-6)  # pitch, + = looking down
+
+
 def test_stray_loader_attaches_up_vector(stray_recording):
     samples = stray.load_recording(stray_recording, stride=1)
     assert samples and all(s.up == pytest.approx((0, 1, 0)) for s in samples)  # identity poses
@@ -215,6 +231,22 @@ def test_ground_uses_the_measured_camera_height(tmp_path):
     cache.save("m", s.frame_id, s.depth)
     fit = scoring.ground_fits({"m": "metric"}, [s], cache, default_height_m=HEIGHT)[("m", s.frame_id)]
     assert fit.scale == pytest.approx(1.5 / HEIGHT, rel=1e-2)
+
+
+def test_frames_without_depth_count_as_zero_delta1(tmp_path):
+    samples = floor_samples(2)
+    wall = np.full((H, W), 1.0, np.float32)  # no ground: no fit, so no depth for the first frame
+    cache = PredictionCache(tmp_path)
+    cache.save("rel", samples[0].frame_id, wall)
+    cache.save("rel", samples[1].frame_id, disparity_to_pseudo_depth(2.0 / samples[1].depth + 0.3))
+    models = {"rel": "relative"}
+    fits = scoring.ground_fits(models, samples, cache, default_height_m=HEIGHT)
+    assert fits[("rel", samples[0].frame_id)].source == "none"
+    records, _ = scoring.score_frames(models, samples, cache, alignments=("ground",), ground=fits)
+    (row,) = [r for r in scoring.aggregate(records) if r["range"] == "all"]
+    assert row["n_frames"] == 2 and row["n_no_depth"] == 1
+    assert row["delta1"] == pytest.approx(0.5, abs=0.01)  # the second frame is right, the first counts 0
+    assert row["abs_rel"] < 0.01  # AbsRel only over frames with depth
 
 
 def test_score_frames_without_fits_skips_ground(tmp_path):
