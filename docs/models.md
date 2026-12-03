@@ -1,40 +1,82 @@
-# Depth models for WP 2.1
+# Depth models
 
-Overview of all models in `src/blindspot/models/`, how they are integrated and what we found while
-integrating them. As of 23.11.2026. Short names and groups: `uv run python scripts/run_eval.py --list-models`.
+The models in `src/blindspot/models/`, why we kept them and what we found while integrating them. As of
+03.12.2026. Short names and groups: `uv run python scripts/run_eval.py --list-models`.
 
 ## Overview
 
-| Name | Model | Type | uses K | Params | Environment | Source (pinned) |
+| Name | Model | Role | Type | uses K | Params | Environment | Source (pinned) |
+|---|---|---|---|---|---|---|---|
+| `zipdepth` | ZipDepth Base | candidate | relative (disparity) | no | 6.1 M | main (extra `github`) | GitHub `fabiotosi92/ZipDepth@91f3fd2` |
+| `unidepth2_s` | UniDepthV2 ViT-S | candidate | metric | yes | 34.2 M | `envs/unidepth` | HF `lpiccinelli/unidepth-v2-vits14`, code `lpiccinelli-eth/UniDepth@8d8cfe4` |
+| `m3d_s` | Metric3D v2 ViT-S | candidate | metric | yes | 37.5 M | main | torch hub `yvanyin/metric3d@eb5b6fa` |
+| `da3m_l` | Depth Anything 3 Metric Large | reference, teacher | metric | yes | 334 M | `envs/da3` | HF `depth-anything/DA3METRIC-LARGE`, code `ByteDance-Seed/Depth-Anything-3@3d835ec` |
+| `constant` | Constant 6 m | lower bound | metric | no | – | main | none |
+
+Groups: `candidates` (the three small models we fine-tune), `reference` (`da3m_l`), `baseline`
+(`constant`), `camera` (use our focal length), `metric`, `relative`, `main` (run in the main environment),
+`all`.
+
+## Model selection (final comparison, 03.12.2026)
+
+We compared 14 pretrained models on the SANPO test split (20 sessions, 200 frames with obstacle annotation)
+and all own iPhone test recordings (every 10th frame, 483 frames). Run: `results/final_comparison/`
+(`run_eval.py --preset full`). Criterion: δ1 with ground scaling (no ground truth at run time) on our own
+recordings, mainly up to 5 m, against latency and size. Latency is measured on an RTX 5070 Ti.
+
+| Model | iPhone all | iPhone 0–2 m | iPhone 2–5 m | SANPO all | Latency | Params |
 |---|---|---|---|---|---|---|
-| `midas_s` | MiDaS v2.1 Small | relative (disparity) | no | 21.3 M | main | torch hub `intel-isl/MiDaS:v3_1` |
-| `da2_s` | Depth Anything V2 Small | relative (disparity) | no | 24.8 M | main | HF `depth-anything/Depth-Anything-V2-Small-hf` |
-| `da2m_in_s` | Depth Anything V2 Metric Indoor Small | metric | no | 24.8 M | main | HF `depth-anything/Depth-Anything-V2-Metric-Indoor-Small-hf` |
-| `da2m_out_s` | Depth Anything V2 Metric Outdoor Small | metric | no | 24.8 M | main | HF `depth-anything/Depth-Anything-V2-Metric-Outdoor-Small-hf` |
-| `m3d_s` | Metric3D v2 ViT-S | metric | yes | 37.5 M | main | torch hub `yvanyin/metric3d@eb5b6fa` |
-| `yolo26n` | YOLO26n-Depth | metric | no | 6.4 M | main | Ultralytics `yolo26n-depth.pt` |
-| `zipdepth` | ZipDepth Base | relative (disparity) | no | 6.1 M | main (extra `github`) | GitHub `fabiotosi92/ZipDepth@91f3fd2` |
-| `moge2_s` | MoGe-2 ViT-S (normal) | metric | yes (FOV) | 35.1 M | `envs/moge` | HF `Ruicheng/moge-2-vits-normal`, code `microsoft/MoGe@74fbce0` |
-| `unidepth2_s` | UniDepthV2 ViT-S | metric | yes | 34.2 M | `envs/unidepth` | HF `lpiccinelli/unidepth-v2-vits14`, code `lpiccinelli-eth/UniDepth@8d8cfe4` |
-| `depthpro` | Apple Depth Pro | metric | yes | 952 M | main | HF `apple/DepthPro-hf` |
-| `da3m_l` | Depth Anything 3 Metric Large | metric | yes | 334 M | `envs/da3` | HF `depth-anything/DA3METRIC-LARGE`, code `ByteDance-Seed/Depth-Anything-3@3d835ec` |
-| `da3_s` | Depth Anything 3 Small | relative (depth) | no | 34.3 M | `envs/da3` | HF `depth-anything/DA3-SMALL` |
-| `zoedepth` | ZoeDepth NYU+KITTI | metric | no | 345 M | main | HF `Intel/zoedepth-nyu-kitti` |
-| `m3d_l` | Metric3D v2 ViT-L | metric | yes | 412 M | main | torch hub `yvanyin/metric3d@eb5b6fa` |
-| `constant` | Constant 6 m (lower bound) | metric | no | – | main | none |
+| **DA3 Metric L** | **0.80** (raw 0.86) | 0.75 | 0.82 | 0.84 | 25 ms | 334 M |
+| Metric3D L | 0.79 | 0.76 | 0.82 | 0.89 | 330 ms | 412 M |
+| **Metric3D S** | **0.69** | 0.61 | 0.77 | 0.84 | 59 ms | 38 M |
+| MoGe-2 S | 0.68 | 0.62 | 0.71 | 0.57 | 42 ms | 35 M |
+| **UniDepthV2 S** | **0.66** | 0.58 | 0.77 | 0.29 | 15 ms | 34 M |
+| Depth Pro | 0.64 | 0.59 | 0.67 | 0.42 | 307 ms | 952 M |
+| DA2 S (relative) | 0.55 | 0.42 | 0.74 | (0.12) | 19 ms | 25 M |
+| DA3 S (relative) | 0.55 | 0.41 | 0.75 | (0.13) | 13 ms | 34 M |
+| **ZipDepth** (relative) | **0.53** | 0.36 | 0.73 | (0.11) | 4 ms | 6 M |
+| DA2 Metric Indoor S | 0.52 | 0.45 | 0.60 | 0.66 | 17 ms | 25 M |
+| MiDaS S (relative) | 0.47 | 0.30 | 0.66 | (0.12) | 6 ms | 21 M |
+| YOLO26n-Depth | 0.46 | 0.39 | 0.57 | 0.68 | 6 ms | 6 M |
+| ZoeDepth | 0.38 | 0.39 | 0.39 | 0.28 | 70 ms | 345 M |
+| DA2 Metric Outdoor S | 0.08 | 0.02 | 0.16 | 0.44 | 17 ms | 25 M |
 
-Groups: `tier1` (the first seven), `tier2` (the next seven), `baseline` (`constant`, the lower bound every
-model has to beat), `mobile` (below 30 M parameters), `camera` (use our focal length), `reference` (large
-models as an accuracy reference), `metric`, `relative`, `main` (run in the main environment), `all`.
+SANPO numbers in parentheses are not meaningful: SANPO has no gravity vector, so ground scaling of relative
+models assumes a level camera, while the chest camera looks down (DA2 S: 99.5 % successful fits, δ1 0.12;
+with the oracle affine alignment 0.95). On the phone the IMU provides gravity, so for relative models only
+the iPhone column counts.
 
-The models fall into three groups by where the meters come from:
+On our recordings the Pareto front of accuracy against GPU latency is ZipDepth, DA3 S, UniDepthV2 S and DA3
+Metric L. We keep three small candidates for fine-tuning and one large reference:
 
-1. **Metric without camera information** (DA2 Metric, YOLO26n, ZoeDepth): the scale is learned from the
-   training images, so it silently assumes our camera is like the training camera.
-2. **Metric with focal length** (Metric3D, UniDepth, MoGe, DA3 Metric, Depth Pro): the network predicts depth
-   for a canonical camera and converts it with the focal length we pass in.
-3. **Relative** (MiDaS, DA2 Small, ZipDepth, DA3 Small): only the ordering; scale (and for disparity models
-   also a shift) must come from outside, e.g. from the ground plane and the camera height (WP 2.2).
+- **ZipDepth:** the smallest and fastest model by far (6 M parameters, 4 ms, 98 MB memory), the natural
+  candidate for the phone. With ground scaling almost as good as DA2 S, DA3 S and DA2 Metric Indoor S
+  (0.53 against 0.52–0.55) at a third to a fifth of their latency. Its depth structure is good (oracle
+  affine δ1 0.88 on iPhone, 0.91 on SANPO); what is missing is the scale, which fine-tuning on metric
+  labels can add. Weak point: near range (0.36 up to 2 m).
+- **UniDepthV2 S:** the fastest metric model with good accuracy (0.66 at 15 ms), on the Pareto front. Its
+  weakness on SANPO is a scale bias, not the structure (raw 0.20, oracle median 0.96): the predicted
+  scale lies outside the plausible range of the ground fit (0.5–1.6), so 64 % of the fits are rejected.
+  That is exactly what fine-tuning corrects.
+- **Metric3D S:** not on the Pareto front (DA3 Metric L is faster and more accurate on the GPU), but the most
+  robust small model: good on both datasets (0.69 / 0.84) and already usable without scaling on SANPO
+  (raw 0.80). With 38 M instead of 334 M parameters it is likely faster than DA3 Metric L on the phone.
+- **DA3 Metric L** (reference, not fine-tuned): the most accurate model on our recordings, too large for the
+  phone. It is the upper bound and the teacher: it produces metric pseudo-labels on any number of own videos
+  for fine-tuning the small models (ZipDepth needs metric labels to learn a scale).
+
+DA3 S is on the Pareto front but dropped: only +0.03 δ1 over ZipDepth (also in the near range) at three
+times the latency and five times the size, and a second relative model adds nothing ZipDepth does not cover.
+Metric3D L and Depth Pro are too slow (> 300 ms), MoGe-2 S is dominated by Metric3D S except for latency, and
+the rest is clearly less accurate. Their wrappers (MiDaS, Hugging Face, YOLO, MoGe) are in the git history
+before the commit that removed them.
+
+Two findings of the run that do not affect the choice:
+
+- Ground scaling hurts DA3 Metric L on our recordings (raw 0.86, ground 0.80): its own scale is already
+  better than the fit.
+- The alert metrics on SANPO are not usable yet: even the reference (alert logic on the true depth) raises
+  an alert in 151 of 154 frames without an obstacle in the path. Annotation and corridor do not match (WP 3).
 
 ## Common interface
 
@@ -43,118 +85,51 @@ Every model gets `predict(rgb, intrinsics)` and returns depth at the resolution 
 - **Metric models** return meters. Models that use the focal length get our intrinsics, converted to their
   input resolution.
 - **Relative models** return disparity with unknown scale *and* shift. The wrapper divides it by its median
-  and returns `1 / disparity` as pseudo-depth. For scoring it is aligned per frame (affine in disparity, see
-  `blindspot/eval/alignment.py`). A single scale factor (median) is not enough for relative models because it cannot remove
-  the shift: on an iPhone frame MiDaS has AbsRel 1.07 with median scaling and 0.13 with affine alignment.
+  and returns `1 / disparity` as pseudo-depth. Ground scaling fits scale and shift in disparity
+  (`blindspot/scaling/ground.py`); the oracle alignment is affine in disparity (`blindspot/eval/alignment.py`).
+  A single scale factor is not enough for relative models because it cannot remove the shift.
 - No model sees the reference depth.
-
-## Check on real images
-
-Each model ran on a real SANPO frame (chest camera, 720x1280, reference median 4.69 m): shape `(720, 1280)`,
-float32, no NaN, plausible values. δ1 for the three alignments (`raw` only meaningful for metric models).
-Latency for a single frame after one warm-up run, RTX 5070 Ti or CPU (the proper comparison is in the
-evaluation run).
-
-| Model | Median prediction [m] | δ1 raw | δ1 median | δ1 affine | CUDA [ms] | CPU [ms] |
-|---|---|---|---|---|---|---|
-| `midas_s` | (relative) | – | 0.921 | 0.978 | 12 | 17 |
-| `da2_s` | (relative) | – | 0.959 | 0.997 | 32 | 365 |
-| `da2m_in_s` | 3.47 | 0.121 | 0.997 | 0.997 | 27 | 396 |
-| `da2m_out_s` | 11.40 | 0.000 | 0.919 | 0.956 | 28 | 389 |
-| `m3d_s` | 5.34 | **0.989** | 0.997 | 0.999 | 74 | 1188 |
-| `yolo26n` | 3.55 | 0.183 | 0.967 | 0.992 | 8 | 38 |
-| `zipdepth` | (relative) | – | 0.743 | 0.998 | 7 | 27 |
-| `moge2_s` | 6.55 | 0.007 | 0.997 | 0.992 | 64 | – |
-| `unidepth2_s` | 2.70 | 0.001 | 0.996 | 0.997 | 26 | – |
-| `depthpro` | 0.92 | 0.000 | 0.925 | 0.949 | 319 | – |
-| `da3m_l` | 5.33 | **0.985** | 0.996 | 0.997 | 26 | – |
-| `da3_s` | (relative) | – | 0.997 | 0.997 | 45 | – |
-| `zoedepth` | 2.59 | 0.000 | 0.942 | 0.993 | 121 | – |
-| `m3d_l` | 4.80 | **0.994** | 0.994 | 0.887 | 369 | – |
-
-All Tier-1 models run on CUDA and on the CPU with the same results (δ1 equal to three decimals). Tier 2 is
-only checked on CUDA. On this frame only the models that use our focal length and are trained on many cameras
-(Metric3D, DA3 Metric) get the metric scale right. This is a single frame and only a plausibility check; the
-full run over the test set (`run_eval.py --preset full`) gives the reliable numbers.
 
 ## Notes per model
 
-- **MiDaS Small:** `MiDaS_small` loads its EfficientNet backbone with a second `torch.hub.load`
-  (`rwightman/gen-efficientnet-pytorch`) without `trust_repo`. Torch then asks on stdin whether to trust the
-  repo, and a run without a terminal hangs (this happened to us). The wrapper trusts the repo up front.
-- **Depth Anything V2 Metric:** Indoor is fine-tuned on Hypersim (up to 20 m), Outdoor on Virtual KITTI 2
-  (up to 80 m, camera on a car). Neither uses the focal length. Outdoor predicts much too far on our images
-  (SANPO frame: median 11.4 m instead of 4.7 m).
-- **Metric3D v2:** The hub code assumes CUDA and mmcv. Two fixes in `src/blindspot/models/metric3d.py`, without
-  changing the hub code: (1) `mono/utils/comm.py` imports `mmcv.utils.collect_env` (only used for logging); if
-  mmcv is missing, a stub is registered and the config loads via `mmengine` (extra `models`).
-  (2) `RAFTDepthNormalDPT5.get_bins` creates tensors with `device="cuda"` and is replaced by a version that
-  uses the device of the weights. Metric3D thus runs on CUDA, CPU and (untested) MPS. xFormers is optional.
-  Preprocessing as in `hubconf.py`: fit into 616x1064, pad, scale the focal length along, depth = output ·
-  fx / 1000.
-- **YOLO26n-Depth:** part of Ultralytics (`YOLO("yolo26n-depth.pt")`, result in `results[0].depth.data`,
-  meters). The weights are trained at `imgsz=768`, so we predict at that size. The measured latency includes
-  the Ultralytics predictor (pre- and post-processing). Source: https://docs.ultralytics.com/tasks/depth
 - **ZipDepth:** ECCV 2026, University of Bologna, https://github.com/fabiotosi92/ZipDepth (paper arXiv
   2607.08771). The package contains only code with no dependency besides torch and is installed via the
   `github` extra from the pinned commit; the wrapper downloads the weights (`zipdepth_base.pth`, 27 MB) from
   the repo on first use. Preprocessing as in `zipdepth/inference/predictor.py`: shorter side 384 px, sides
   multiples of 32, RGB in [0, 1], normalization inside the network. Output is affine-invariant inverse depth.
   The weights are distilled from Depth Anything V2 Large (mind the license of the weights).
-- **Depth Pro:** via `transformers` (`apple/DepthPro-hf`). The network returns a canonical inverse depth `c`;
-  meters are `f_px / (width · c)`. The official post-processing takes `f_px` from the field of view the model
-  estimates; we use our fx. On the SANPO test frame Depth Pro is 5x too near; this is not caused by the
-  conversion, since the official post-processing gives the same result (0.86 m) and the estimated field of view
-  is almost right (63.5° instead of 59.9°). On an indoor iPhone frame the scale is right (median 3.08 m instead
-  of 2.80 m). Presumably squashing every image to 1536x1536 distorts SANPO's 16:9 frames more than the
-  iPhone's 4:3. In front of walls it predicts single pixels hundreds of meters away, which is why predictions
-  are clipped to 10 m before scoring.
-- **ZoeDepth:** via `transformers`; the official post-processing removes the padding. It already routes
-  between an indoor and an outdoor head internally (see below).
-- **MoGe-2:** gets our horizontal field of view (`fov_x`), otherwise it estimates it. fp16 only on CUDA.
 - **UniDepthV2:** gets the pinhole matrix at image resolution; the model converts it to its input size.
-- **Depth Anything 3:** metric depth = focal length · output / 300, with the focal length (mean of fx and fy)
-  at the network resolution (`process_res=504`). Source: model card
-  https://huggingface.co/depth-anything/DA3METRIC-LARGE. The check above (δ1 raw 0.985) confirms the formula.
-  `DA3-SMALL` returns relative *depth* (not disparity).
+  It needs a constant scale factor per environment (0.92 indoors, 0.78 outdoors on median in the M1 run).
+- **Metric3D v2:** The hub code assumes CUDA and mmcv. Two fixes in `src/blindspot/models/metric3d.py`, without
+  changing the hub code: (1) `mono/utils/comm.py` imports `mmcv.utils.collect_env` (only used for logging); if
+  mmcv is missing, a stub is registered and the config loads via `mmengine` (extra `models`).
+  (2) `RAFTDepthNormalDPT5.get_bins` creates tensors with `device="cuda"` and is replaced by a version that
+  uses the device of the weights. Metric3D thus runs on CUDA, CPU and (untested) MPS. xFormers is optional.
+  Preprocessing as in `hubconf.py`: fit into 616x1064, pad, scale the focal length along, depth = output ·
+  fx / 1000. Night hurts more than indoor/outdoor (median-scaled δ1 0.93 by day, 0.83 at night, M1 run).
+- **Depth Anything 3 Metric:** metric depth = focal length · output / 300, with the focal length (mean of fx
+  and fy) at the network resolution (`process_res=504`). Source: model card
+  https://huggingface.co/depth-anything/DA3METRIC-LARGE. A check on a SANPO frame (raw δ1 0.985) confirms the
+  formula. Equally good indoors and outdoors (raw δ1 0.86 / 0.85, M1 run).
 
-## Indoor/outdoor routing
+Indoor/outdoor routing between two models is not needed: the models that use the focal length are about
+equally good inside and outside, and for ZipDepth the scale comes from ground scaling anyway.
 
-Idea: a simple classifier decides whether the camera is inside or outside and routes to a dedicated model.
-The full run (197 indoor, 247 outdoor, 30 transition frames) speaks against it for our models:
+## Separate environments (UniDepth, DA3)
 
-- Only Depth Anything V2 Metric has separate indoor/outdoor variants, and there routing would hurt: on our
-  outdoor recordings the indoor variant is better (raw δ1 0.46) than the outdoor variant (0.09); on SANPO
-  streets both are poor (0.15 and 0.18). The outdoor variant is trained for car cameras up to 80 m.
-- ZoeDepth already implements exactly this routing internally and is still poor outdoors (raw δ1 0.35).
-- The models that use the focal length do not need it: DA3 Metric Large is equally good inside and outside
-  (0.86 / 0.85), and after median scaling Metric3D, UniDepth and MoGe are equal inside and outside (0.89–0.91).
-- For relative models it does not matter, the scale comes from ground scaling anyway.
-- Downsides: two models in memory on the phone, flickering at doors (transition frames were already the
-  hardest), wrong model on misclassification.
-
-A cheap environment or day/night signal can still help: some models have a constant scale bias per
-environment (UniDepth needs a factor of 0.92 inside and 0.78 outside on median), and night hurts more than
-indoor/outdoor (median-scaled δ1 of Metric3D S drops from 0.93 by day to 0.83 at night).
-
-## Separate environments (MoGe, UniDepth, DA3)
-
-These three do not fit into the main environment (Python 3.14, numpy 2):
+These two do not fit into the main environment (Python 3.14, numpy 2):
 
 - **DA3** requires Python ≤ 3.13, `numpy<2` and xformers.
 - **UniDepth** pins torch and requires xformers and triton (Linux only).
-- **MoGe** pulls in gradio, trimesh and `flex-gemm` (a CUDA extension that has to be compiled).
 
-Inference needs little of this: MoGe-2 uses `flex-gemm` only in v3, the xformers imports of UniDepth and DA3
-are guarded with `try`, and DA3 also runs with numpy 2. So each model gets its own environment with Python
-3.12, torch, the `blindspot` core package and the model package installed with `--no-deps`, plus only the
-modules its inference code imports:
+Inference needs little of this: the xformers imports of UniDepth and DA3 are guarded with `try`, and DA3 also
+runs with numpy 2. So each model gets its own environment with Python 3.12, torch, the `blindspot` core
+package and the model package installed with `--no-deps`, plus only the modules its inference code imports:
 
 ```bash
-bash scripts/setup_model_envs.sh            # all three, or: ... moge | unidepth | da3
-envs/moge/bin/python scripts/predict.py --models moge2_s --preset full
+bash scripts/setup_model_envs.sh            # both, or: ... unidepth | da3
 envs/unidepth/bin/python scripts/predict.py --models unidepth2_s --preset full
-envs/da3/bin/python scripts/predict.py --models da3m_l,da3_s --preset full
+envs/da3/bin/python scripts/predict.py --models da3m_l --preset full
 uv run python scripts/run_eval.py --preset full      # finds the predictions in the cache
 ```
 
@@ -167,6 +142,5 @@ guarded, but this is untested.
 
 All wrappers choose the device through `src/blindspot/device.py` (CUDA, then MPS, then CPU) and do not require
 CUDA. On the Mac, set `export PYTORCH_ENABLE_MPS_FALLBACK=1` first, so operators without an MPS kernel fall
-back to the CPU. Not tested on the Mac; the CPU runs serve as a stand-in. Expected pitfalls: Depth Pro
-(952 M parameters, fp32) needs about 4 GB, Metric3D-L and DA3-L more than 1.5 GB each. MPS peak memory is
-only sampled after each frame (there is no counter as on CUDA).
+back to the CPU. Not tested on the Mac; the CPU runs serve as a stand-in. DA3 Metric L needs more than
+1.5 GB. MPS peak memory is only sampled after each frame (there is no counter as on CUDA).
