@@ -14,7 +14,7 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from blindspot.alerts import CorridorConfig  # noqa: E402
 from blindspot.device import DEVICES  # noqa: E402
 from blindspot.eval.pipeline import PRESETS, make_config, run  # noqa: E402

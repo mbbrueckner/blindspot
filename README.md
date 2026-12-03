@@ -6,7 +6,7 @@ Obstacle warnings for blind pedestrians from a single chest-mounted camera and m
 ## Package structure
 
 ```
-blindspot/
+src/blindspot/
   core.py            shared data types: Sample (with tags), Intrinsics, Obstacle, Alert
   device.py          device selection (cuda, mps, cpu), synchronization, peak memory; the only
                      module with GPU-specific code

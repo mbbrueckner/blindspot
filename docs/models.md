@@ -1,6 +1,6 @@
 # Depth models for WP 2.1
 
-Overview of all models in `blindspot/models/`, how they are integrated and what we found while
+Overview of all models in `src/blindspot/models/`, how they are integrated and what we found while
 integrating them. As of 23.11.2026. Short names and groups: `uv run python scripts/run_eval.py --list-models`.
 
 ## Overview
@@ -85,7 +85,7 @@ full run over the test set (`results/m1_full/`) gives the reliable numbers.
 - **Depth Anything V2 Metric:** Indoor is fine-tuned on Hypersim (up to 20 m), Outdoor on Virtual KITTI 2
   (up to 80 m, camera on a car). Neither uses the focal length. Outdoor predicts much too far on our images
   (SANPO frame: median 11.4 m instead of 4.7 m).
-- **Metric3D v2:** The hub code assumes CUDA and mmcv. Two fixes in `blindspot/models/metric3d.py`, without
+- **Metric3D v2:** The hub code assumes CUDA and mmcv. Two fixes in `src/blindspot/models/metric3d.py`, without
   changing the hub code: (1) `mono/utils/comm.py` imports `mmcv.utils.collect_env` (only used for logging); if
   mmcv is missing, a stub is registered and the config loads via `mmengine` (extra `models`).
   (2) `RAFTDepthNormalDPT5.get_bins` creates tensors with `device="cuda"` and is replaced by a version that
@@ -165,7 +165,7 @@ guarded, but this is untested.
 
 ## Mac (Apple Silicon)
 
-All wrappers choose the device through `blindspot/device.py` (CUDA, then MPS, then CPU) and do not require
+All wrappers choose the device through `src/blindspot/device.py` (CUDA, then MPS, then CPU) and do not require
 CUDA. On the Mac, set `export PYTORCH_ENABLE_MPS_FALLBACK=1` first, so operators without an MPS kernel fall
 back to the CPU. Not tested on the Mac; the CPU runs serve as a stand-in. Expected pitfalls: Depth Pro
 (952 M parameters, fp32) needs about 4 GB, Metric3D-L and DA3-L more than 1.5 GB each. MPS peak memory is

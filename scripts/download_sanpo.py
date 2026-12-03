@@ -19,7 +19,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from blindspot.data.sanpo import CHEST, SANPO_URL  # noqa: E402
 
 API = "https://storage.googleapis.com/storage/v1/b/gresearch/o"
