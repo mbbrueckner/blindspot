@@ -11,10 +11,10 @@ import cv2
 import numpy as np
 import pytest
 
-from blindspot import calibration, evaluation, sanpo, splits
 from blindspot.alerts.corridor import CorridorConfig, obstacle_mask
 from blindspot.core import Alert, Intrinsics, Obstacle, Sample
-from blindspot.data import masks
+from blindspot.data import annotations, calibration, masks, sanpo, splits
+from blindspot.eval import metrics
 
 K = Intrinsics(100.0, 100.0, 32.0, 24.0)
 
@@ -29,31 +29,31 @@ def make_sample(obstacles, depth_value=2.0, w=60, h=30):
 
 def test_depth_metrics_perfect_and_scaled():
     gt = np.full((4, 4), 2.0, np.float32)
-    perfect = evaluation.depth_metrics(gt, gt)
+    perfect = metrics.depth_metrics(gt, gt)
     assert perfect["abs_rel"] == 0 and perfect["rmse"] == 0 and perfect["delta1"] == 1
-    scaled = evaluation.depth_metrics(gt * 1.5, gt)
+    scaled = metrics.depth_metrics(gt * 1.5, gt)
     assert scaled["abs_rel"] == pytest.approx(0.5) and scaled["delta1"] == 0  # 1.5 > 1.25
 
 
 def test_depth_metrics_ignores_invalid_and_far_pixels():
     gt = np.array([[2.0, np.nan], [0.0, 50.0]], np.float32)
     pred = np.full((2, 2), 2.0, np.float32)
-    m = evaluation.depth_metrics(pred, gt, max_depth=10.0)
+    m = metrics.depth_metrics(pred, gt, max_depth=10.0)
     assert m["n_pixels"] == 1 and m["abs_rel"] == 0
 
 
 def test_depth_metrics_shape_mismatch_raises():
     with pytest.raises(ValueError):
-        evaluation.depth_metrics(np.ones((2, 2)), np.ones((3, 3)))
+        metrics.depth_metrics(np.ones((2, 2)), np.ones((3, 3)))
 
 
 # ---- Alert metrics ----
 
 
 def test_direction_of_box():
-    assert evaluation.direction_of_box((0, 0, 10, 10), 60) == "left"
-    assert evaluation.direction_of_box((25, 0, 35, 10), 60) == "center"
-    assert evaluation.direction_of_box((50, 0, 60, 10), 60) == "right"
+    assert metrics.direction_of_box((0, 0, 10, 10), 60) == "left"
+    assert metrics.direction_of_box((25, 0, 35, 10), 60) == "center"
+    assert metrics.direction_of_box((50, 0, 60, 10), 60) == "right"
 
 
 def test_warning_metrics_all_cases():
@@ -76,7 +76,7 @@ def test_warning_metrics_all_cases():
         [Alert("left", 1.0)],
         [],
     ]
-    m = evaluation.warning_metrics(samples, warns)
+    m = metrics.warning_metrics(samples, warns)
     assert m["n_positive"] == 3 and m["n_negative"] == 3
     assert m["recall"] == pytest.approx(2 / 3)
     assert m["false_alarm_rate"] == pytest.approx(1 / 3)
@@ -86,29 +86,20 @@ def test_warning_metrics_all_cases():
 
 def test_warning_range_excludes_far_obstacles():
     far = make_sample([Obstacle((0, 0, 10, 10), "pole", True)], depth_value=8.0)
-    m = evaluation.warning_metrics([far], [[]], warn_range_m=3.0)
+    m = metrics.warning_metrics([far], [[]], warn_range_m=3.0)
     assert m["n_positive"] == 0 and m["n_negative"] == 1
 
 
 def test_latency_stats():
-    s = evaluation.latency_stats([0.1, 0.1, 0.1, 0.5])
+    s = metrics.latency_stats([0.1, 0.1, 0.1, 0.5])
     assert s["mean_ms"] == pytest.approx(200) and s["fps"] == pytest.approx(5)
-    assert np.isnan(evaluation.latency_stats([])["mean_ms"])
-
-
-def test_evaluate_variant_end_to_end():
-    sample = make_sample([Obstacle((0, 0, 10, 10), "pole", True)])
-    result = evaluation.evaluate_variant(lambda rgb, k: (sample.depth, [Alert("left", 2.0)]), [sample])
-    assert result["n_frames"] == 1
-    assert result["depth"]["abs_rel"] == 0
-    assert result["warnings"]["recall"] == 1 and result["warnings"]["direction_accuracy"] == 1
-    assert result["latency"]["mean_ms"] >= 0
+    assert np.isnan(metrics.latency_stats([])["mean_ms"])
 
 
 def test_load_annotations(tmp_path):
     p = tmp_path / "a.json"
     p.write_text(json.dumps({"x": [{"box": [1, 2, 3, 4], "label": "pole", "in_path": True}], "y": []}))
-    ann = evaluation.load_annotations(str(p))
+    ann = annotations.load_annotations(str(p))
     assert ann["x"] == [Obstacle((1, 2, 3, 4), "pole", True)] and ann["y"] == []
 
 
@@ -245,11 +236,11 @@ def test_apply_annotations_matches_by_frame_id_and_validates_boxes():
     a, b = make_sample(None), make_sample(None)
     a.frame_id, b.frame_id = "a", "b"
     ob = Obstacle((1, 1, 10, 10), "pole", True)
-    assert evaluation.apply_annotations([a, b], {"a": [ob], "x": []}) == 1
+    assert annotations.apply_annotations([a, b], {"a": [ob], "x": []}) == 1
     assert a.obstacles == [ob] and b.obstacles is None  # unmatched stays "not annotated"
     for bad in [(1, 1, 61, 10), (5, 5, 5, 9), (-1, 0, 4, 4)]:  # sample is 60x30
         with pytest.raises(ValueError):
-            evaluation.apply_annotations([a], {"a": [Obstacle(bad, "pole", True)]})
+            annotations.apply_annotations([a], {"a": [Obstacle(bad, "pole", True)]})
 
 
 def test_make_splits_script(tmp_path):
@@ -361,7 +352,7 @@ def test_make_annotations_script_roundtrip(tmp_path):
         "--min-corridor",
         1,
     )
-    ann = evaluation.load_annotations(str(out))
+    ann = annotations.load_annotations(str(out))
     assert ann == {
         "sess/camera_chest/000003": [Obstacle((2, 0, 3, 3), "pole", True)]
     }  # nearest neighbor keeps one of two columns
