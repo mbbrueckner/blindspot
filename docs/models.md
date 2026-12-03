@@ -44,7 +44,7 @@ Every model gets `predict(rgb, intrinsics)` and returns depth at the resolution 
   input resolution.
 - **Relative models** return disparity with unknown scale *and* shift. The wrapper divides it by its median
   and returns `1 / disparity` as pseudo-depth. For scoring it is aligned per frame (affine in disparity, see
-  the report). A single scale factor (median) is not enough for relative models because it cannot remove
+  `blindspot/eval/alignment.py`). A single scale factor (median) is not enough for relative models because it cannot remove
   the shift: on an iPhone frame MiDaS has AbsRel 1.07 with median scaling and 0.13 with affine alignment.
 - No model sees the reference depth.
 
@@ -52,8 +52,8 @@ Every model gets `predict(rgb, intrinsics)` and returns depth at the resolution 
 
 Each model ran on a real SANPO frame (chest camera, 720x1280, reference median 4.69 m): shape `(720, 1280)`,
 float32, no NaN, plausible values. δ1 for the three alignments (`raw` only meaningful for metric models).
-Latency for a single frame after one warm-up run, RTX 5070 Ti or CPU (the proper comparison is in the run
-report).
+Latency for a single frame after one warm-up run, RTX 5070 Ti or CPU (the proper comparison is in the
+evaluation run).
 
 | Model | Median prediction [m] | δ1 raw | δ1 median | δ1 affine | CUDA [ms] | CPU [ms] |
 |---|---|---|---|---|---|---|
@@ -75,7 +75,7 @@ report).
 All Tier-1 models run on CUDA and on the CPU with the same results (δ1 equal to three decimals). Tier 2 is
 only checked on CUDA. On this frame only the models that use our focal length and are trained on many cameras
 (Metric3D, DA3 Metric) get the metric scale right. This is a single frame and only a plausibility check; the
-full run over the test set (`results/m1_full/`) gives the reliable numbers.
+full run over the test set (`run_eval.py --preset full`) gives the reliable numbers.
 
 ## Notes per model
 

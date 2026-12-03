@@ -37,8 +37,8 @@ src/blindspot/
     cache.py           prediction cache (results/cache/<model>/<frame>.npy, float16)
     runner.py          variants (rgb, intrinsics) -> (depth, alerts); runs models and fills the cache
     scoring.py         metrics from the cache, grouped by model, dataset, range and scene tag
-    report.py          JSON and Markdown report
-    pipeline.py        one run: data -> predictions -> metrics -> figures -> report; presets
+    export.py          all numbers of a run as one long-format CSV
+    pipeline.py        one run: data -> predictions -> metrics -> figures and CSV; presets
   viz/               performance figures (matplotlib, optional): plots.py, style.py
 scripts/             thin command line entry points
   run_eval.py          the evaluation (one command, see below)
@@ -50,9 +50,6 @@ scripts/             thin command line entry points
   download_sanpo.py, calibrate.py
 tests/               pytest with synthetic data and dummy models (no torch, no network, no weights)
 ```
-
-The old module paths `blindspot.evaluation`, `blindspot.sanpo`, `blindspot.calibration` and
-`blindspot.splits` still work: they re-export the functions from the new modules.
 
 `data/`, `results/` and `envs/` in the repository root are git-ignored. Datasets, model weights and
 results are never committed. Weights are cached in `~/.cache/blindspot/weights` (override with
@@ -108,8 +105,8 @@ Stray Scanner exports go to `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`, `co
 | `obstacles` | one or more of `pole`, `bollard`, `bike`, `bin`, `sign`, `person`, `car`, `glass`, `step` (also stairs), `branch`, `furniture`, `wall`, `plant`, `door`, `none`, joined with `-` (`none` alone) |
 | `nn` | two digits, `01`, `02`, ... |
 
-The parts become tags of every frame; reports group all metrics by them. Folders with other names are
-skipped and listed in the report. An optional manifest `data/iPhone/recordings.csv` adds more:
+The parts become tags of every frame; the evaluation groups metrics by them. Folders with other names
+are skipped and listed in the log. An optional manifest `data/iPhone/recordings.csv` adds more:
 
 ```
 recording,split,camera_height_m,weather,original_name,notes
@@ -155,12 +152,11 @@ Results of a run go to `results/<run-name>/` (default `<preset>_<date>_<time>`):
 
 | File | Contents |
 |---|---|
-| `report.md` | tables (performance, accuracy per alignment and depth range, scene tags, alerts) with the figures linked |
-| `report.json` | configuration, environment, model status and performance, all aggregated and per-frame metrics |
+| `metrics.csv` | every number in long format (`dataset, model, variant, range, metric, value`): depth error per alignment and range, performance, ground scaling, alerts; filter or pivot it in a spreadsheet |
 | `figures/` | per dataset, each as PNG (slides) and PDF (LaTeX): accuracy vs. speed, raw vs. scaled, accuracy by distance range, error over distance (models from `highlight` in the config), day/night and indoor/outdoor (own recordings) |
 
 Predictions are cached in `results/cache/<model>/` (float16), so a second run only recomputes metrics,
-figures and report (seconds). `--recompute` ignores the cache. A model that fails to load or run is listed
+figures and the CSV (seconds). `--recompute` ignores the cache. A model that fails to load or run is listed
 with its reason and the run continues.
 
 What is measured: AbsRel, RMSE and δ1 per depth range (0-2, 2-5, 5-10 m, all) with four alignments
