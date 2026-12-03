@@ -1,8 +1,9 @@
 """Performance figures of an evaluation run, for the report and for slides.
 
-"Scaled" always means one scale factor per frame from the reference depth (median alignment). It is an
-oracle, the upper bound of what ground scaling (WP 2.2) can deliver, and it treats every model the same way.
-:func:`raw_vs_scaled` also shows the ground-scaled values.
+"Scaled" means ground scaling (WP 2.2): metric depth from the ground plane and the camera height, without
+the ground truth, so it is what the system delivers at run time and treats every model the same way.
+:func:`raw_vs_scaled` also shows the oracle (one scale factor per frame from the reference depth, median
+alignment) as the upper bound of any single scale factor.
 Every function writes ``<stem>.png`` and ``<stem>.pdf`` and returns False if there is nothing to plot.
 """
 
@@ -17,8 +18,9 @@ from matplotlib.lines import Line2D
 from blindspot.eval.metrics import DEPTH_RANGES
 from blindspot.viz import style
 
-SCALED = "median"
-SCALED_LABEL = "δ1 with one scale factor per frame"
+SCALED = "ground"
+SCALED_LABEL = "δ1 with ground scaling"
+ORACLE = "median"
 
 
 def _lookup(summary: Sequence[dict]) -> dict:
@@ -171,13 +173,13 @@ def raw_vs_scaled(summary, infos: dict, dataset: str, stem: Path) -> bool:
     table = _lookup(summary)
     rows = []
     for name, info in infos.items():
-        scaled = _value(table, name, dataset, SCALED)
+        scaled = _value(table, name, dataset, ORACLE)
         if scaled is not None:
             rows.append(
                 (
                     scaled,
                     _value(table, name, dataset, "raw"),
-                    _value(table, name, dataset, "ground"),
+                    _value(table, name, dataset, SCALED),
                     name,
                     style.group_of(info),
                 )
@@ -345,7 +347,7 @@ def near_range(summary, infos: dict, dataset: str, stem: Path, min_share: float 
 def error_over_distance(
     curves, infos: dict, dataset: str, highlight: Sequence[str], stem: Path, warn_range_m: float = 5.0
 ) -> bool:
-    """AbsRel over the true distance (0.5 m bins, one scale factor per frame) for a few chosen models."""
+    """AbsRel over the true distance (0.5 m bins, ground scaling) for a few chosen models."""
     chosen = [
         c for c in curves if c["dataset"] == dataset and c["alignment"] == SCALED and c["model"] in highlight
     ]
@@ -390,7 +392,7 @@ def error_over_distance(
     ax.set_xlim(0, xmax + 0.25)
     ax.set_ylim(0, None)
     ax.set_xlabel("true distance [m]")
-    ax.set_ylabel("AbsRel, one scale factor per frame (lower is better)")
+    ax.set_ylabel("AbsRel with ground scaling (lower is better)")
     ax.set_title(f"Error over distance ({style.dataset_label(dataset)})", loc="left")
     style.bottom_legend(ax, ax.get_legend_handles_labels()[0])
     style.save(fig, stem)

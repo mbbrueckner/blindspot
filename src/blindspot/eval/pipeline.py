@@ -305,7 +305,7 @@ def _make_figures(
         jobs = [
             (
                 "accuracy_vs_latency",
-                "Accuracy vs. speed: δ1 with one scale factor per frame over GPU latency",
+                "Accuracy vs. speed: δ1 with ground scaling over GPU latency",
                 lambda stem: plots.accuracy_vs_latency(summary, infos, perf, ds, stem),
             ),
             (
@@ -315,7 +315,7 @@ def _make_figures(
             ),
             (
                 "near_range",
-                "δ1 per depth range (one scale factor per frame)",
+                "δ1 per depth range (ground scaling)",
                 lambda stem: plots.near_range(summary, infos, ds, stem),
             ),
             (
