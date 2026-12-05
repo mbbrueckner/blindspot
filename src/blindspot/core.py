@@ -62,6 +62,9 @@ class Sample:
         obstacles: Annotation; ``None`` means "not annotated", an empty list means "no obstacle".
         tags: Grouping labels for reports, e.g. ``{"dataset": "iphone", "env": "out", "scene": "sidewalk"}``.
             Multiple values of one tag are joined with "-" (e.g. ``"obstacles": "bollard-bike"``).
+        up: Unit vector pointing up (against gravity) in camera coordinates (x right, y down, z forward),
+            measured by the device (ARKit or SANPO camera poses offline, IMU live); ``None`` if unknown.
+            Used by ground scaling (WP 2.2); it is a sensor reading available at run time, not ground truth.
     """
 
     frame_id: str
@@ -70,3 +73,4 @@ class Sample:
     intrinsics: Intrinsics
     obstacles: Optional[list[Obstacle]] = field(default=None)
     tags: dict[str, str] = field(default_factory=dict)
+    up: Optional[tuple[float, float, float]] = field(default=None)

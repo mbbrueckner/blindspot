@@ -3,6 +3,7 @@
 Expected directory layout (matches the public bucket, see ``scripts/download_sanpo.py``)::
 
     <root>/<session_id>/description.json
+    <root>/<session_id>/<camera>/camera_poses.csv
     <root>/<session_id>/<camera>/left/video_frames/000000.png
     <root>/<session_id>/<camera>/left/depth_maps/000000.float16.gz
 
@@ -11,10 +12,20 @@ The first two float16 values are a header (height, width), followed by the pixel
 For real sessions this is the dense CREStereo depth. It has a lower resolution than the image
 (real: 720x1280 vs. 1242x2208, same aspect ratio). The loader therefore resizes the image to the
 depth resolution and scales the intrinsics, so image, depth and camera parameters fit together.
+
+Gravity for ground scaling (WP 2.2) comes from ``camera_poses.csv`` (one row per frame: tracking state,
+position, rotation quaternion ``q_x, q_y, q_z, q_w``). Like ARKit, the camera axes are the OpenCV ones (x
+right, y down, z forward), but the world's y axis points *down*, so up in camera coordinates is minus row 1
+of the rotation matrix. Checked against the ground plane fitted to the reference depth on the 20 test
+sessions (199 frames): median angle 6.1 degrees, against 12.5 degrees for a level camera (the chest camera
+looks 5-23 degrees down). Frames whose tracking was not ready yet are about as good (6.6 degrees). Without
+the file, samples have no up vector and ground scaling assumes a level camera.
 """
 
+import csv
 import gzip
 import json
+from functools import lru_cache
 from pathlib import Path
 
 import cv2
@@ -22,6 +33,7 @@ import numpy as np
 
 from blindspot.core import Intrinsics, Sample
 from blindspot.data.calibration import scale_intrinsics
+from blindspot.data.stray import up_from_quaternion
 
 SANPO_URL = "https://storage.googleapis.com/gresearch/sanpo_dataset/v0"
 CHEST = "camera_chest"
@@ -83,6 +95,34 @@ def frame_indices(session_dir: Path, camera: str = CHEST) -> list[int]:
     return sorted(frames & depths)
 
 
+def read_up_vectors(session_dir: Path, camera: str = CHEST) -> dict[int, tuple[float, float, float]]:
+    """Up direction in camera coordinates per frame, from ``<camera>/camera_poses.csv``.
+
+    Args:
+        session_dir: Directory of a SANPO session.
+        camera: Camera name, default is the chest camera.
+
+    Returns:
+        Dict frame number -> unit up vector (x right, y down, z forward); empty if the file is missing.
+    """
+    path = Path(session_dir) / camera / "camera_poses.csv"
+    if not path.is_file():
+        return {}
+    return dict(_read_up_vectors(str(path), path.stat().st_mtime_ns))
+
+
+@lru_cache(maxsize=64)
+def _read_up_vectors(path: str, mtime_ns: int) -> tuple[tuple[int, tuple[float, float, float]], ...]:
+    """Parses a pose file once per session (``mtime_ns`` invalidates the cache when it changes)."""
+    with open(path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    out = []
+    for i, r in enumerate(rows):
+        x, y, z = up_from_quaternion(*(float(r[k]) for k in ("q_x", "q_y", "q_z", "q_w")))
+        out.append((i, (-x, -y, -z)))
+    return tuple(out)
+
+
 def load_sample(session_dir: Path, index: int, camera: str = CHEST) -> Sample:
     """Loads an image together with depth and camera parameters.
 
@@ -93,7 +133,7 @@ def load_sample(session_dir: Path, index: int, camera: str = CHEST) -> Sample:
 
     Returns:
         :class:`Sample` without obstacle annotation (``obstacles=None``). Image and intrinsics are
-        converted to the resolution of the depth map.
+        converted to the resolution of the depth map; ``up`` comes from ``camera_poses.csv`` if present.
 
     Raises:
         FileNotFoundError: If the image is missing.
@@ -117,6 +157,7 @@ def load_sample(session_dir: Path, index: int, camera: str = CHEST) -> Sample:
         rgb=rgb,
         depth=depth,
         intrinsics=scale_intrinsics(intrinsics, w / img_w, h / img_h),
+        up=read_up_vectors(session_dir, camera).get(index),
     )
 
 

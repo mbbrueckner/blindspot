@@ -213,6 +213,6 @@ def binned_abs_rel(
         valid = np.isfinite(gt) & (gt > 0) & (gt <= max_depth) & np.isfinite(pred) & (pred > 0)
     g, p = gt[valid].astype(np.float64), pred[valid].astype(np.float64)
     idx = np.minimum((g / bin_m).astype(int), n_bins - 1)
-    sums = np.bincount(idx, weights=np.abs(p - g) / g, minlength=n_bins)
+    sums = np.bincount(idx, weights=np.abs(p - g) / g, minlength=n_bins).astype(np.float64)  # int if empty
     counts = np.bincount(idx, minlength=n_bins)
     return sums, counts

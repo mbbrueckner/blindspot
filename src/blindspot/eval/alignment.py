@@ -1,20 +1,24 @@
 """Aligns predicted depth to the reference before scoring.
 
-Three modes:
+Four modes:
     * ``raw``: the prediction as it is, in meters. Only meaningful for metric models.
+    * ``ground``: ground scaling (WP 2.2), metric scale from the ground plane and the camera height, see
+      :mod:`blindspot.scaling.ground`. It does not use the ground truth and needs the camera intrinsics,
+      so it is computed in :mod:`blindspot.eval.scoring`, not by :func:`align`.
     * ``median``: one scale factor per image, ``median(gt) / median(pred)`` over the valid pixels.
     * ``affine``: scale and shift in disparity (1/depth), fitted by least squares per image. This is the
       standard protocol for relative models such as MiDaS, which predict affine-invariant disparity.
 
 ``median`` and ``affine`` use the ground truth and are therefore an *oracle upper bound*, not something
-the system can do at run time. They make relative and metric models comparable; the ``raw`` numbers
-are what a metric model really delivers. WP 2.2 replaces the oracle by ground-plane scaling.
+the system can do at run time. They make relative and metric models comparable; ``raw`` and ``ground``
+are what the system really delivers.
 """
 
 import cv2
 import numpy as np
 
-ALIGNMENTS = ("raw", "median", "affine")
+ALIGNMENTS = ("raw", "ground", "median", "affine")
+ORACLE_ALIGNMENTS = ("median", "affine")
 
 MIN_DEPTH = 1e-3  # meters; lower end of the clip before scoring
 _MIN_DISPARITY = 1e-3  # 1 / 1000 m; keeps aligned depth finite where the fitted disparity is <= 0
@@ -78,7 +82,8 @@ def align(pred: np.ndarray, gt: np.ndarray, mode: str, max_depth: float = 10.0) 
     Args:
         pred: Predicted depth (meters, or pseudo-depth for relative models), resized to ``gt.shape``.
         gt: Reference depth in meters, NaN where invalid.
-        mode: "raw", "median" or "affine", see module description.
+        mode: "raw", "median" or "affine", see module description ("ground" is computed by
+            :mod:`blindspot.scaling.ground`).
         max_depth: Only reference pixels up to this depth are used for the fit.
 
     Returns:
@@ -103,6 +108,8 @@ def align(pred: np.ndarray, gt: np.ndarray, mode: str, max_depth: float = 10.0) 
             disparity = s / pred + t
         disparity = np.where(np.isfinite(disparity), np.maximum(disparity, _MIN_DISPARITY), np.nan)
         return (1.0 / disparity).astype(np.float32), {"scale": s, "shift": t}
+    if mode == "ground":
+        raise ValueError("Ground scaling needs intrinsics and camera height: use blindspot.scaling.ground")
     raise ValueError(f"Unknown alignment {mode!r}, allowed: {', '.join(ALIGNMENTS)}")
 
 

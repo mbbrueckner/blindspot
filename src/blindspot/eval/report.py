@@ -13,6 +13,7 @@ from blindspot.eval.metrics import DEPTH_RANGES
 
 ALIGNMENT_LABELS = {
     "raw": "raw",
+    "ground": "ground plane",
     "median": "median (oracle)",
     "affine": "affine (oracle)",
 }
@@ -23,6 +24,12 @@ NOTES = [
     "**oracle upper bound**, not what the system can do at run time. They make relative models (MiDaS, "
     "DA2, ZipDepth) comparable with metric ones. Headline numbers use `raw` for metric and `affine` for "
     "relative models (they predict disparity up to scale and shift, so one scale factor cannot fit them).",
+    "**Ground scaling (WP 2.2)** needs no ground truth: per frame, a RANSAC plane in the lower part of "
+    "the image gives the camera height in prediction units, and the measured camera height (manifest, "
+    "else 1.30 m) turns it into the scale (metric models). Relative models get disparity scale and shift "
+    "from the ground pixels and the gravity direction (ARKit for the iPhone, the camera poses for "
+    "SANPO). Frames without a valid fit keep the raw prediction (metric) or reuse the last valid fit of "
+    "the recording (relative; no depth before the first one, scored with δ1 = 0).",
     "**Metrics.** Mean over frames of AbsRel, RMSE (m) and δ1 (share of pixels with max(p/g, g/p) < 1.25), "
     "per reference depth range (0-2, 2-5, 5-10 m and all up to 10 m). Frames without valid pixels in a range "
     "are left out of that range. After alignment, predictions are clipped to [0.001 m, 10 m] (standard "
@@ -119,6 +126,36 @@ def range_table_rows(summary, model_names, dataset, alignment_of) -> list[list]:
             + [cells.get("all", {}).get("rmse"), cells.get("all", {}).get("n_frames")]
         )
     return rows
+
+
+GROUND_HEADERS = [
+    "model",
+    "frames",
+    "fit rate",
+    "from previous",
+    "raw",
+    "no depth",
+    "inliers",
+    "pitch error [°]",
+    "scale error",
+    "within 10 %",
+]
+
+
+def ground_row(g: dict) -> list:
+    """Table row of a ground-scaling summary row (see :func:`blindspot.eval.scoring.ground_summary`)."""
+    return [
+        g["model"],
+        g["n_frames"],
+        g["fit_rate"],
+        g["from_previous"],
+        g["raw"],
+        g["none"],
+        g["inlier_frac"],
+        g["pitch_error_deg"],
+        g["scale_error"],
+        g["within_10pct"],
+    ]
 
 
 def write_json(path: Path, data: dict) -> None:
