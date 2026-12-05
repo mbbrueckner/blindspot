@@ -58,6 +58,7 @@ def test_range_metrics_split_by_reference_depth():
     pred = gt * np.array([[1.1, 1.0], [1.0, 1.0]], np.float32)
     m = metrics.range_metrics(pred, gt)
     assert m["0-2"]["abs_rel"] == pytest.approx(0.1) and m["0-2"]["n_pixels"] == 1
+    assert m["0-1"]["n_pixels"] == 1 and m["0-1"]["abs_rel"] == pytest.approx(0.1)  # 1.0 m is in (0, 1]
     assert m["2-5"]["abs_rel"] == 0 and m["5-10"]["n_pixels"] == 1
     assert m["all"]["n_pixels"] == 3  # 20 m is beyond max depth
 
