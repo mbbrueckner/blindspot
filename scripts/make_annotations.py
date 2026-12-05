@@ -13,7 +13,7 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from blindspot.data.datasets import load_sanpo  # noqa: E402
 from blindspot.data.masks import load_obstacles  # noqa: E402
 from blindspot.data.sanpo import read_session_ids  # noqa: E402

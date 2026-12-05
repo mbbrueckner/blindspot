@@ -13,7 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from blindspot.data.sanpo import read_session_ids  # noqa: E402
 from blindspot.data.splits import make_splits, write_splits  # noqa: E402
 

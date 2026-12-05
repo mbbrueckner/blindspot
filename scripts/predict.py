@@ -12,7 +12,7 @@ import argparse
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from blindspot import device as dev  # noqa: E402
 from blindspot.device import DEVICES  # noqa: E402
 from blindspot.eval.cache import PredictionCache  # noqa: E402
