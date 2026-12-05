@@ -8,7 +8,8 @@ from blindspot.core import Intrinsics
 from blindspot.models.base import DepthModel, ModelInfo, disparity_to_pseudo_depth
 from blindspot.models.registry import weights_dir
 
-MIN_DISPARITY = 0.01  # 1/m; fine-tuned checkpoints never predict farther than 100 m
+MIN_DISPARITY = 0.01  # 1/m, in the canonical camera of fine-tuned checkpoints
+CANONICAL_FOCAL = 400.0  # pixels at network resolution, see focal_ratio
 COMMIT = "91f3fd21e131641f51e8d35736d1958350180e3a"
 CHECKPOINT_URL = f"https://github.com/fabiotosi92/ZipDepth/raw/{COMMIT}/checkpoints/zipdepth_base.pth"
 
@@ -34,9 +35,27 @@ def network_input(rgb: np.ndarray, input_size: int, device: str):
     return torch.from_numpy(x).to(device).permute(2, 0, 1)[None].float() / 255.0
 
 
-def metric_depth(disparity, scale: float, shift: float):
-    """Converts the output of a fine-tuned checkpoint (``torch.Tensor``) to depth in meters."""
-    return 1.0 / (scale * disparity + shift).clamp(min=MIN_DISPARITY)
+def focal_ratio(intrinsics: Intrinsics, hw: tuple[int, int], input_size: int, canonical: float) -> float:
+    """Computes the focal length at network resolution relative to the canonical one.
+
+    Args:
+        intrinsics: Camera parameters of the image in pixels.
+        hw: Image size (H, W) in pixels.
+        input_size: Shorter side of the network input in pixels.
+        canonical: Canonical focal length in pixels at network resolution.
+
+    Returns:
+        Factor from canonical depth to depth of this camera.
+    """
+    return intrinsics.fx * input_size / min(hw) / canonical
+
+
+def metric_depth(disparity, scale: float, shift: float, ratio: float):
+    """Converts the output of a fine-tuned checkpoint (``torch.Tensor``) to depth in meters.
+
+    The network predicts for a canonical camera; ``ratio`` (see :func:`focal_ratio`) rescales to ours.
+    """
+    return ratio / (scale * disparity + shift).clamp(min=MIN_DISPARITY)
 
 
 class ZipDepth(DepthModel):
@@ -57,7 +76,7 @@ class ZipDepth(DepthModel):
         super().__init__(info)
         self.input_size = input_size
         self.checkpoint = checkpoint
-        self.metric = None  # (scale, shift) of a fine-tuned checkpoint
+        self.metric = None  # (scale, shift, canonical focal) of a fine-tuned checkpoint
 
     def load(self, device: str, fuse: bool = True) -> None:
         """Downloads the checkpoint once (pinned commit), builds, loads and fuses the model.
@@ -85,7 +104,7 @@ class ZipDepth(DepthModel):
             raise RuntimeError(f"ZipDepth checkpoint is missing {len(missing)} weights, e.g. {missing[:3]}")
         if self.checkpoint:
             saved = torch.load(path, map_location="cpu", weights_only=True)
-            self.metric = (saved["metric_scale"], saved["metric_shift"])
+            self.metric = (saved["metric_scale"], saved["metric_shift"], saved["canonical_focal"])
         self.module = model.to(device).eval()
         if fuse:
             self.module.fuse_for_inference()
@@ -102,5 +121,7 @@ class ZipDepth(DepthModel):
             disp = disp.reshape(1, 1, *disp.shape[-2:])
             disp = F.interpolate(disp, (h, w), mode="bilinear", align_corners=True)[0, 0].float()
         if self.metric:
-            return metric_depth(disp, *self.metric).cpu().numpy()
+            scale, shift, canonical = self.metric
+            ratio = focal_ratio(intrinsics, (h, w), self.input_size, canonical)
+            return metric_depth(disp, scale, shift, ratio).cpu().numpy()
         return disparity_to_pseudo_depth(disp.cpu().numpy())

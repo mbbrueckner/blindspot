@@ -42,7 +42,7 @@ src/blindspot/
     pipeline.py        one run: data -> predictions -> metrics -> figures and CSV; presets
   viz/               performance figures (matplotlib, optional): plots.py, style.py
   train/             fine-tuning (WP 2.3)
-    finetune.py        crop, augmentation, loss, validation and training loop for ZipDepth
+    finetune.py        augmentation, loss, validation and training loop for ZipDepth
 scripts/             thin command line entry points
   run_eval.py          the evaluation (one command, see below)
   predict.py           fills the cache from a separate model environment
@@ -186,6 +186,6 @@ uv run python scripts/run_eval.py --finetuned zip_01=results/ft/zip_01.pt --mode
 ```
 
 So far only ZipDepth can be fine-tuned. Its relative disparity is read as metric inverse depth
-(`1 / (scale * d + shift)`, fitted once to the pretrained model), so the checkpoint predicts meters. Wider
-images are center cropped to 60 degrees horizontal field of view (`--hfov`). Our iPhone test recordings are
+(`1 / (scale * d + shift)`, fitted once to the pretrained model), so the checkpoint predicts meters. The
+network predicts for a canonical focal length and the result is rescaled with the intrinsics of the camera. Our iPhone test recordings are
 never used: `--iphone-root` loads only recordings with `split = train` in the manifest.

@@ -1,4 +1,4 @@
-"""Fine-tuning helpers: crop, augmentation, scale fit, loss, checkpoint registration (no weights)."""
+"""Fine-tuning helpers: focal length, augmentation, scale fit, loss, checkpoint registration (no weights)."""
 
 import importlib.util
 from pathlib import Path
@@ -8,16 +8,18 @@ import pytest
 
 from blindspot.core import Intrinsics
 from blindspot.models import registry
-from blindspot.train.finetune import augment, crop_to_hfov, fit_scale_shift
+from blindspot.models.zipdepth import focal_ratio
+from blindspot.train.finetune import augment, fit_scale_shift
 
 
-def test_crop_to_hfov_narrows_wide_images_only():
-    rgb, depth = np.zeros((90, 160, 3), np.uint8), np.ones((90, 160), np.float32)
-    wide = Intrinsics(80.0, 80.0, 80.0, 45.0)  # 90 degrees
-    out_rgb, out_depth = crop_to_hfov(rgb, depth, wide, 60.0)
-    assert out_depth.shape == (52, 92) and out_rgb.shape == (52, 92, 3)
-    narrow = Intrinsics(200.0, 200.0, 80.0, 45.0)  # 44 degrees
-    assert crop_to_hfov(rgb, depth, narrow, 60.0)[1].shape == (90, 160)
+def test_focal_ratio_scales_depth_with_the_focal_length_at_network_resolution():
+    k = Intrinsics(600.0, 600.0, 384.0, 288.0)
+    assert focal_ratio(k, (576, 768), 384, 400.0) == pytest.approx(1.0)
+    # the same camera image at twice the resolution gives the same factor
+    k2 = Intrinsics(1200.0, 1200.0, 768.0, 576.0)
+    assert focal_ratio(k2, (1152, 1536), 384, 400.0) == pytest.approx(1.0)
+    # a longer focal length means the same picture is farther away
+    assert focal_ratio(k2, (576, 768), 384, 400.0) == pytest.approx(2.0)
 
 
 def test_fit_scale_shift_recovers_the_line_and_keeps_the_shift_positive():
