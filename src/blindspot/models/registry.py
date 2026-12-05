@@ -210,7 +210,7 @@ def register_checkpoint(name: str, path: Path) -> None:
         f"{name} (fine-tuned ZipDepth)",
         "ZipDepth",
         "metric",
-        False,
+        True,
         str(path),
         install=_GITHUB_ZIPDEPTH,
         notes="fine-tuned checkpoint",

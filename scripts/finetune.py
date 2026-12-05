@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from blindspot.data import sanpo  # noqa: E402
 from blindspot.data.datasets import load_iphone, load_sanpo  # noqa: E402
-from blindspot.train.finetune import HFOV_DEG, fine_tune  # noqa: E402
+from blindspot.train.finetune import fine_tune  # noqa: E402
 
 
 def _all_sessions(root: Path) -> list[str]:
@@ -55,9 +55,6 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=1e-5, help="encoder learning rate (decoder: 10x)")
     ap.add_argument("--freeze-encoder", action="store_true")
     ap.add_argument("--eval-every", type=int, default=200)
-    ap.add_argument(
-        "--hfov", type=float, default=HFOV_DEG, help="crop to this horizontal field of view [deg]"
-    )
     ap.add_argument("--device", default="auto")
     ap.add_argument("--seed", type=int, default=0)
     args = ap.parse_args()
@@ -82,7 +79,6 @@ def main() -> None:
         lr=args.lr,
         freeze_encoder=args.freeze_encoder,
         eval_every=args.eval_every,
-        hfov_deg=args.hfov,
         device=args.device,
         seed=args.seed,
     )
