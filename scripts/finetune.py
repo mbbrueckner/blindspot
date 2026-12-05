@@ -1,0 +1,93 @@
+r"""Fine-tunes ZipDepth to metric depth on SANPO frames (and optionally our iPhone recordings), WP 2.3.
+
+Example::
+
+    uv run python scripts/finetune.py --out results/ft/zip_01.pt \
+        --extra-train-root data/sanpo/synthetic --extra-val-root data/sanpo/synthetic_val
+    uv run python scripts/run_eval.py --finetuned zip_01=results/ft/zip_01.pt --models zipdepth,zip_01
+
+The validation sessions must not be used for training. Our iPhone test recordings are never used here:
+only recordings with ``split = train`` in the manifest are loaded.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from blindspot.data import sanpo  # noqa: E402
+from blindspot.data.datasets import load_iphone, load_sanpo  # noqa: E402
+from blindspot.train.finetune import HFOV_DEG, fine_tune  # noqa: E402
+
+
+def _all_sessions(root: Path) -> list[str]:
+    """Lists the downloaded session folders (those with a ``description.json``) below ``root``."""
+    return sorted(p.name for p in root.iterdir() if (p / "description.json").is_file())
+
+
+def main() -> None:
+    """Parses the arguments, loads the frames and runs the fine-tuning."""
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--out", type=Path, required=True, help="checkpoint file to write, e.g. results/ft/a.pt")
+    ap.add_argument("--sanpo-root", type=Path, default=Path("data/sanpo/real"))
+    ap.add_argument("--train-split", type=Path, default=Path("planning/splits/sanpo_real_train.txt"))
+    ap.add_argument("--val-split", type=Path, default=Path("planning/splits/sanpo_real_val.txt"))
+    ap.add_argument(
+        "--extra-train-root",
+        type=Path,
+        action="append",
+        default=[],
+        help="folder of downloaded SANPO sessions, all used for training (e.g. data/sanpo/synthetic)",
+    )
+    ap.add_argument(
+        "--extra-val-root",
+        type=Path,
+        action="append",
+        default=[],
+        help="folder of downloaded SANPO sessions, all used for validation (e.g. data/sanpo/synthetic_val)",
+    )
+    ap.add_argument(
+        "--iphone-root", type=Path, help="our recordings; only the manifest split 'train' is used"
+    )
+    ap.add_argument("--iphone-stride", type=int, default=10)
+    ap.add_argument("--steps", type=int, default=2000)
+    ap.add_argument("--batch-size", type=int, default=8)
+    ap.add_argument("--lr", type=float, default=1e-5, help="encoder learning rate (decoder: 10x)")
+    ap.add_argument("--freeze-encoder", action="store_true")
+    ap.add_argument("--eval-every", type=int, default=200)
+    ap.add_argument(
+        "--hfov", type=float, default=HFOV_DEG, help="crop to this horizontal field of view [deg]"
+    )
+    ap.add_argument("--device", default="auto")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+
+    train = load_sanpo(args.sanpo_root, sanpo.read_session_ids(args.train_split))
+    for root in args.extra_train_root:
+        train += load_sanpo(root, sessions=_all_sessions(root))
+    if args.iphone_root:
+        recordings, skipped = load_iphone(args.iphone_root, split="train", stride=args.iphone_stride)
+        train += recordings
+        if skipped:
+            print(f"Skipped recordings: {skipped}")
+    val = load_sanpo(args.sanpo_root, sanpo.read_session_ids(args.val_split))
+    for root in args.extra_val_root:
+        val += load_sanpo(root, sessions=_all_sessions(root))
+    fine_tune(
+        train,
+        val,
+        args.out,
+        steps=args.steps,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        freeze_encoder=args.freeze_encoder,
+        eval_every=args.eval_every,
+        hfov_deg=args.hfov,
+        device=args.device,
+        seed=args.seed,
+    )
+    print(f"Saved the best checkpoint to {args.out}")
+
+
+if __name__ == "__main__":
+    main()
