@@ -1,4 +1,4 @@
-"""Fills the prediction cache for models that run in a separate environment (MoGe, UniDepth, DA3).
+"""Fills the prediction cache for models that run in a separate environment (UniDepth, DA3 Metric).
 
 Run it with the Python of that environment (see docs/models.md); afterwards ``run_eval.py`` in the main
 environment finds the cached predictions and scores them. Example::

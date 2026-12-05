@@ -1,72 +1,20 @@
-"""Runs variants and models over test images (WP 5.1, WP 2.1).
+"""Runs the depth models over test images and caches their predictions (WP 5.1, WP 2.1).
 
-A *variant* is a function ``variant(rgb, intrinsics) -> (depth_m, alerts)``, e.g. naive baseline, base
-model or base model with ground scaling. It gets the camera intrinsics of the image (metric models such
-as Metric3D need the focal length) but never the ground truth.
-
-Two ways to run things:
-    * :func:`evaluate_variant` times a variant frame by frame and scores it directly.
-    * :func:`predict_models` runs registry models over samples and caches their predictions with
-      performance numbers; :mod:`blindspot.eval.scoring` computes the metrics from the cache.
+:func:`predict_models` runs registry models over samples and caches their predictions with performance
+numbers; :mod:`blindspot.eval.scoring` computes all metrics from the cache. Models get the camera
+intrinsics of the image (metric models such as Metric3D need the focal length) but never the ground truth.
 """
 
 import gc
-import time
 import traceback
 from datetime import datetime
 from functools import partial
-from typing import Callable, Iterable, Optional, Sequence
-
-import numpy as np
+from typing import Callable, Optional, Sequence
 
 from blindspot import device as dev
-from blindspot.core import Alert, Intrinsics, Sample
+from blindspot.core import Sample
 from blindspot.eval.cache import PredictionCache
-from blindspot.eval.metrics import depth_metrics, latency_stats, warning_metrics
 from blindspot.eval.timing import PerfRecorder, timed
-
-Variant = Callable[[np.ndarray, Intrinsics], tuple[np.ndarray, Sequence[Alert]]]
-
-
-def evaluate_variant(
-    variant: Variant,
-    samples: Iterable[Sample],
-    warn_range_m: float = 5.0,
-    max_depth: float = 10.0,
-) -> dict:
-    """Runs a variant over all images and computes all metrics.
-
-    Args:
-        variant: Function ``(rgb, intrinsics) -> (depth_m, alerts)``; the depth has the shape of the
-            reference.
-        samples: Test images.
-        warn_range_m: Warning range in meters, see :func:`~blindspot.eval.metrics.warning_metrics`.
-        max_depth: Largest reference depth in meters that counts, see
-            :func:`~blindspot.eval.metrics.depth_metrics`.
-
-    Returns:
-        Dict with ``depth`` (mean over images), ``warnings``, ``latency`` and ``n_frames``.
-    """
-    samples = list(samples)
-    per_frame, all_warnings, times = [], [], []
-    for s in samples:
-        start = time.perf_counter()
-        pred, warns = variant(s.rgb, s.intrinsics)
-        times.append(time.perf_counter() - start)
-        per_frame.append(depth_metrics(pred, s.depth, max_depth))
-        all_warnings.append(list(warns))
-
-    depth = {}
-    for key in ("abs_rel", "rmse", "delta1"):
-        vals = [m[key] for m in per_frame if m["n_pixels"] > 0]
-        depth[key] = float(np.mean(vals)) if vals else float("nan")
-    return {
-        "n_frames": len(samples),
-        "depth": depth,
-        "warnings": warning_metrics(samples, all_warnings, warn_range_m),
-        "latency": latency_stats(times),
-    }
-
 
 # Fields of ModelInfo that determine the predictions; changing them invalidates the cache. Descriptive
 # fields such as the label, notes or install hint do not.

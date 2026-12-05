@@ -114,11 +114,12 @@ def main() -> None:
     random.Random(args.seed).shuffle(ids)
 
     selected, plans = [], {}
-    for sid in ids:
+    for checked, sid in enumerate(ids, 1):
         files = plan_session(args.kind, sid, args.stride, args.max_frames, args.masks)
         if files:
             selected.append(sid)
             plans[sid] = files
+        print(f"planning: {checked} sessions checked, {len(selected)}/{args.sessions} selected", flush=True)
         if len(selected) == args.sessions:
             break
 
@@ -130,7 +131,8 @@ def main() -> None:
         print("Plan only. Use --yes to download.")
         return
 
-    for sid in selected:
+    for i, sid in enumerate(selected, 1):
+        print(f"downloading session {i}/{len(selected)}: {sid} ({len(plans[sid])} files)", flush=True)
         for name, _ in plans[sid]:
             dest = args.out / args.kind / name.split("/", 1)[1]
             if dest.exists():

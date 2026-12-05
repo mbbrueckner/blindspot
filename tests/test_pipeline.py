@@ -1,5 +1,6 @@
-"""Runner, scoring, report and the whole pipeline with dummy models (no torch, no weights)."""
+"""Runner, scoring, CSV export and the whole pipeline with dummy models (no torch, no weights)."""
 
+import csv
 import json
 import pathlib
 
@@ -7,12 +8,11 @@ import numpy as np
 import pytest
 from conftest import write_sanpo_session, write_stray_recording
 
-from blindspot.core import Alert, Intrinsics, Sample
-from blindspot.eval import scoring
+from blindspot.core import Intrinsics, Sample
+from blindspot.eval import export, scoring
 from blindspot.eval.cache import PredictionCache
-from blindspot.eval.pipeline import make_config, run
-from blindspot.eval.report import Report, write_json
-from blindspot.eval.runner import evaluate_variant, predict_models
+from blindspot.eval.pipeline import load_samples, make_config, run
+from blindspot.eval.runner import predict_models
 from blindspot.models import registry
 from blindspot.models.base import ModelInfo
 
@@ -49,16 +49,10 @@ def make_samples(n=3, h=12, w=16):
     return out
 
 
-def test_evaluate_variant_passes_intrinsics():
-    s = make_samples(1)[0]
-    seen = []
-
-    def variant(rgb, k):
-        seen.append(k)
-        return s.depth, [Alert("left", 2.0)]
-
-    result = evaluate_variant(variant, [s])
-    assert seen == [s.intrinsics] and result["depth"]["abs_rel"] == 0
+def read_metrics(out: pathlib.Path) -> dict[tuple, str]:
+    """metrics.csv as (dataset, model, variant, range, metric) -> value."""
+    with open(out / "metrics.csv", newline="") as f:
+        return {tuple(r[c] for c in export.COLUMNS[:-1]): r["value"] for r in csv.DictReader(f)}
 
 
 def test_predict_models_caches_and_reports_failures(tmp_path):
@@ -117,17 +111,31 @@ def test_scoring_alignment_ranges_tags_and_warnings(tmp_path):
     assert all(0 <= r["alert_rate"] <= 1 and r["n_annotated"] == 0 for r in rows)
 
 
-def test_report_renders_markdown_and_json(tmp_path):
-    r = Report("T")
-    r.h(2, "Section")
-    r.p("**bold** and `code`")
-    r.table(["a", "b"], [["x", float("nan")], ["y", 0.12345]])
-    (tmp_path / "f.png").write_bytes(b"\x89PNG fake")
-    r.figure(tmp_path.joinpath("f.png").relative_to(tmp_path), "caption")
-    md = r.markdown()
-    assert "| x | – |" in md and "| y | 0.123 |" in md and "![caption](f.png)" in md
-    write_json(tmp_path / "r.json", {"v": float("nan"), "p": tmp_path})
-    assert json.loads((tmp_path / "r.json").read_text())["v"] is None
+def test_export_writes_long_csv(tmp_path):
+    summary = [
+        {
+            "model": "m",
+            "dataset": "iphone",
+            "alignment": "ground",
+            "range": "all",
+            "abs_rel": 0.1,
+            "rmse": 0.2,
+        }
+        | {"delta1": float("nan"), "n_frames": 3}
+    ]
+    perf = {"m": {"n_params": 2_500_000, "mean_ms": 12.5, "p95_ms": 14.0, "fps": 80.0}, "x": None}
+    alerts = [
+        {"model": "m", "scaling": "ground", "logic": "corridor", "dataset": "iphone", "alert_rate": 0.5},
+        {"model": "reference", "scaling": "raw", "logic": "naive", "dataset": "iphone", "recall": 1.0},
+    ]
+    export.write_csv(tmp_path / "metrics.csv", export.metric_rows(summary, perf, alerts=alerts))
+    m = read_metrics(tmp_path)
+    assert m[("iphone", "m", "ground", "all", "abs_rel")] == "0.1"
+    assert m[("iphone", "m", "ground", "all", "delta1")] == ""  # NaN
+    assert m[("", "m", "", "", "params_m")] == "2.5" and m[("", "m", "", "", "load_s")] == ""
+    assert m[("iphone", "m", "ground+corridor", "", "alert_rate")] == "0.5"
+    assert m[("iphone", "reference", "naive", "", "recall")] == "1"
+    assert not any(k[1] == "x" for k in m)
 
 
 def test_pipeline_end_to_end(tmp_path):
@@ -151,17 +159,20 @@ def test_pipeline_end_to_end(tmp_path):
         warmup=0,
         figures=False,
     )
-    out = run(cfg, log=lambda m: None)
-    data = json.loads((out / "report.json").read_text())
-    assert data["data"]["sanpo"]["frames"] == 3 and data["data"]["iphone"]["frames"] == 3
-    assert data["data"]["iphone"]["skipped_invalid_names"] == ["not_valid"]
-    assert data["data"]["annotated_frames"] == 1
-    assert data["models"]["dummy_broken"]["status"] == "failed"
-    assert {r["dataset"] for r in data["summary"]} == {"sanpo", "iphone"}
-    md = (out / "report.md").read_text()
-    assert "oracle upper bound" in md and "Failed models" in md and "dummy_broken" in md
-    assert "glass" in md  # tag table of the own recording
-    assert not (out / "report.html").exists()
+    _, info = load_samples(cfg, log=lambda m: None)
+    assert info["sanpo"]["frames"] == 3 and info["iphone"]["frames"] == 3
+    assert info["iphone"]["skipped_invalid_names"] == ["not_valid"]
+    assert info["annotated_frames"] == 1
+    logs = []
+    out = run(cfg, log=logs.append)
+    assert any("Failed models" in line and "dummy_broken" in line for line in logs)
+    m = read_metrics(out)
+    assert {k[0] for k in m} == {"sanpo", "iphone", ""}
+    assert not any(k[1] == "dummy_broken" for k in m)
+    assert float(m[("iphone", "dummy_perfect", "raw", "all", "abs_rel")]) >= 0
+    assert ("iphone", "dummy_rel", "ground", "all", "delta1") in m  # ground scaling for relative models too
+    assert ("iphone", "dummy_perfect", "ground", "", "fit_rate") in m
+    assert sorted(p.name for p in out.iterdir()) == ["metrics.csv"]  # figures off, no report
 
 
 def test_pipeline_figures(tmp_path):
@@ -187,8 +198,7 @@ def test_pipeline_figures(tmp_path):
     names = {p.name for p in (out / "figures").iterdir()}
     for stem in ("accuracy_vs_latency", "raw_vs_scaled", "near_range", "error_over_distance", "conditions"):
         assert {f"iphone_{stem}.png", f"iphone_{stem}.pdf"} <= names, stem
-    md = (out / "report.md").read_text()
-    assert "![iphone: Accuracy vs. speed" in md and "figures/iphone_conditions.png" in md
+    assert sorted(p.name for p in out.iterdir()) == ["figures", "metrics.csv"]
 
 
 def test_pipeline_constant_baseline_with_sanpo_split_and_annotations(tmp_path):
@@ -211,13 +221,14 @@ def test_pipeline_constant_baseline_with_sanpo_split_and_annotations(tmp_path):
         warmup=0,
         figures=False,
     )
-    data = json.loads((run(make_config("smoke", **kwargs), log=lambda m: None) / "report.json").read_text())
-    assert data["data"]["sanpo"]["sessions"] == ["s2"] and data["data"]["annotated_frames"] == 1
-    row = next(r for r in data["summary"] if r["model"] == "constant" and r["range"] == "2-5")
-    assert row["alignment"] == "raw"  # frames are 2.5 m and 3.5 m deep
-    assert row["abs_rel"] == pytest.approx((3.5 / 2.5 + 2.5 / 3.5) / 2)
-    warn = [r for r in data["warnings"] if r["model"] == "constant"]
-    assert warn and all(r["n_positive"] == 1 and r["recall"] == 0.0 for r in warn)  # never alerts
+    _, info = load_samples(make_config("smoke", **kwargs), log=lambda m: None)
+    assert info["sanpo"]["sessions"] == ["s2"] and info["annotated_frames"] == 1
+    m = read_metrics(run(make_config("smoke", **kwargs), log=lambda m: None))
+    abs_rel = float(m[("sanpo", "constant", "raw", "2-5", "abs_rel")])  # frames are 2.5 m and 3.5 m deep
+    assert abs_rel == pytest.approx((3.5 / 2.5 + 2.5 / 3.5) / 2, rel=1e-5)
+    for logic in ("corridor", "naive"):  # never alerts
+        assert m[("sanpo", "constant", f"raw+{logic}", "", "n_positive")] == "1"
+        assert m[("sanpo", "constant", f"raw+{logic}", "", "recall")] == "0"
 
     wall["box"] = [1, 1, 9, 5]  # wider than the 8 px image
     ann.write_text(json.dumps({"s2/camera_chest/000000": [wall]}))

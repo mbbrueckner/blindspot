@@ -1,4 +1,4 @@
-"""Performance figures of an evaluation run, for the report and for slides.
+"""Performance figures of an evaluation run, for slides (PNG) and LaTeX (PDF).
 
 "Scaled" means ground scaling (WP 2.2): metric depth from the ground plane and the camera height, without
 the ground truth, so it is what the system delivers at run time and treats every model the same way.

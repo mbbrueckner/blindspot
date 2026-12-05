@@ -19,11 +19,12 @@ src/blindspot/
     annotations.py     obstacle annotation JSON, attached to samples by frame_id (WP 1.4)
     masks.py           obstacle boxes from SANPO panoptic masks (WP 1.4)
     splits.py          train/val/test splits on session level (WP 1.4)
-  models/            depth models (WP 2.1)
+  models/            depth models (WP 2.1), chosen in the final comparison (docs/models.md)
     base.py            common interface DepthModel.predict(rgb, intrinsics) -> depth
-    registry.py        short names, groups (tier1, mobile, camera, ...), lazy construction
-    midas.py, hf.py (Depth Anything V2, ZoeDepth, Depth Pro), metric3d.py, yolo.py, zipdepth.py,
-    moge.py, unidepth.py, da3.py, constant.py (constant 6 m lower bound)
+    registry.py        short names, groups (candidates, reference, camera, ...), lazy construction
+    zipdepth.py, unidepth.py, metric3d.py   candidates for fine-tuning
+    da3.py             DA3 Metric Large: accuracy reference and teacher
+    constant.py        constant 6 m lower bound
   scaling/           metric scale without ground truth (WP 2.2)
     ground.py          ground scaling: RANSAC ground plane + camera height (metric models), disparity
                        scale and shift from the ground and gravity (relative models), fallback per sequence
@@ -37,22 +38,19 @@ src/blindspot/
     cache.py           prediction cache (results/cache/<model>/<frame>.npy, float16)
     runner.py          variants (rgb, intrinsics) -> (depth, alerts); runs models and fills the cache
     scoring.py         metrics from the cache, grouped by model, dataset, range and scene tag
-    report.py          JSON and Markdown report
-    pipeline.py        one run: data -> predictions -> metrics -> figures -> report; presets
+    export.py          all numbers of a run as one long-format CSV
+    pipeline.py        one run: data -> predictions -> metrics -> figures and CSV; presets
   viz/               performance figures (matplotlib, optional): plots.py, style.py
 scripts/             thin command line entry points
   run_eval.py          the evaluation (one command, see below)
   predict.py           fills the cache from a separate model environment
   check_recordings.py  checks names, manifest and frame alignment of the iPhone recordings
-  setup_model_envs.sh  creates the separate environments for MoGe, UniDepth and DA3
+  setup_model_envs.sh  creates the separate environments for UniDepth and DA3
   make_splits.py       session-level SANPO splits into planning/splits/
   make_annotations.py  obstacle annotation JSON from SANPO masks into planning/annotations/
   download_sanpo.py, calibrate.py
 tests/               pytest with synthetic data and dummy models (no torch, no network, no weights)
 ```
-
-The old module paths `blindspot.evaluation`, `blindspot.sanpo`, `blindspot.calibration` and
-`blindspot.splits` still work: they re-export the functions from the new modules.
 
 `data/`, `results/` and `envs/` in the repository root are git-ignored. Datasets, model weights and
 results are never committed. Weights are cached in `~/.cache/blindspot/weights` (override with
@@ -65,7 +63,7 @@ needs numpy, OpenCV and Pillow; everything else is an extra:
 
 | Extra | Contents |
 |---|---|
-| `models` | torch, torchvision, transformers, timm, ultralytics, mmengine (Metric3D) |
+| `models` | torch, torchvision, timm and mmengine (Metric3D) |
 | `github` | ZipDepth from GitHub (pinned commit) |
 | `viz` | matplotlib for the figures |
 | `video` | PyAV, fallback decoder if OpenCV cannot read the HEVC videos |
@@ -88,7 +86,7 @@ uv run python scripts/run_eval.py --preset smoke
 The device is chosen automatically (CUDA, then MPS, then CPU) or with `--device`. Nothing needs CUDA;
 xFormers and TensorRT are not used. The Mac path is not tested; the CPU path is.
 
-MoGe-2, UniDepthV2 and Depth Anything 3 need their own environments (conflicting pins, see
+UniDepthV2 and Depth Anything 3 Metric need their own environments (conflicting pins, see
 [docs/models.md](docs/models.md)): `bash scripts/setup_model_envs.sh`.
 
 ## Own recordings (WP 1.3)
@@ -108,8 +106,8 @@ Stray Scanner exports go to `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`, `co
 | `obstacles` | one or more of `pole`, `bollard`, `bike`, `bin`, `sign`, `person`, `car`, `glass`, `step` (also stairs), `branch`, `furniture`, `wall`, `plant`, `door`, `none`, joined with `-` (`none` alone) |
 | `nn` | two digits, `01`, `02`, ... |
 
-The parts become tags of every frame; reports group all metrics by them. Folders with other names are
-skipped and listed in the report. An optional manifest `data/iPhone/recordings.csv` adds more:
+The parts become tags of every frame; the evaluation groups metrics by them. Folders with other names
+are skipped and listed in the log. An optional manifest `data/iPhone/recordings.csv` adds more:
 
 ```
 recording,split,camera_height_m,weather,original_name,notes
@@ -129,24 +127,23 @@ The videos decode with one frame fewer than there are depth maps; the missing fr
 ## Running the evaluation
 
 ```bash
-# Smoke run: 3 SANPO frames + the first own recording (every 30th frame, at most 5), Tier-1 models
+# Smoke run: 3 SANPO frames + the first own recording (every 30th frame, at most 5), models of the main env
 uv run python scripts/run_eval.py --preset smoke
 
-# SANPO test split (planning/splits/sanpo_real_test.txt): 4 sessions with masks, 10 frames each (once)
-uv run python scripts/download_sanpo.py --kind real --split test --masks --sessions 4 --stride 2 --max-frames 10 --yes
+# SANPO test split (planning/splits/sanpo_real_test.txt): 20 sessions with masks, 10 frames each (once)
+uv run python scripts/download_sanpo.py --kind real --split test --masks --sessions 20 --stride 2 --max-frames 10 --yes
 # Obstacle annotation from the masks (already versioned in planning/annotations/, only needed after changes)
 uv run python scripts/make_annotations.py --root data/sanpo/real --split planning/splits/sanpo_real_test.txt \
     --out planning/annotations/sanpo_real_test.json
 
 # Full run: the SANPO test split with its annotation + all own test recordings (every 10th frame), all models
 bash scripts/setup_model_envs.sh                                         # once
-envs/moge/bin/python scripts/predict.py --models moge2_s --preset full
 envs/unidepth/bin/python scripts/predict.py --models unidepth2_s --preset full
-envs/da3/bin/python scripts/predict.py --models da3m_l,da3_s --preset full
-uv run python scripts/run_eval.py --preset full --run-name m1_full
+envs/da3/bin/python scripts/predict.py --models da3m_l --preset full
+uv run python scripts/run_eval.py --preset full --run-name final_comparison
 
 # Variants
-uv run python scripts/run_eval.py --preset full --models mobile,m3d_s --datasets iphone --device cpu
+uv run python scripts/run_eval.py --preset full --models main --datasets iphone --device cpu
 uv run python scripts/run_eval.py --preset smoke --models baseline        # constant 6 m lower bound
 uv run python scripts/run_eval.py --list-models
 ```
@@ -155,12 +152,11 @@ Results of a run go to `results/<run-name>/` (default `<preset>_<date>_<time>`):
 
 | File | Contents |
 |---|---|
-| `report.md` | tables (performance, accuracy per alignment and depth range, scene tags, alerts) with the figures linked |
-| `report.json` | configuration, environment, model status and performance, all aggregated and per-frame metrics |
+| `metrics.csv` | every number in long format (`dataset, model, variant, range, metric, value`): depth error per alignment and range, performance, ground scaling, alerts; filter or pivot it in a spreadsheet |
 | `figures/` | per dataset, each as PNG (slides) and PDF (LaTeX): accuracy vs. speed, raw vs. scaled, accuracy by distance range, error over distance (models from `highlight` in the config), day/night and indoor/outdoor (own recordings) |
 
 Predictions are cached in `results/cache/<model>/` (float16), so a second run only recomputes metrics,
-figures and report (seconds). `--recompute` ignores the cache. A model that fails to load or run is listed
+figures and the CSV (seconds). `--recompute` ignores the cache. A model that fails to load or run is listed
 with its reason and the run continues.
 
 What is measured: AbsRel, RMSE and δ1 per depth range (0-2, 2-5, 5-10 m, all) with four alignments

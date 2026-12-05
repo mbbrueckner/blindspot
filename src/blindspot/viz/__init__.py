@@ -1,1 +1,1 @@
-"""Visualization: image panels, plots and reports of evaluation results."""
+"""Visualization: performance figures of evaluation results."""

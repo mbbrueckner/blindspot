@@ -7,7 +7,7 @@ Four modes:
       so it is computed in :mod:`blindspot.eval.scoring`, not by :func:`align`.
     * ``median``: one scale factor per image, ``median(gt) / median(pred)`` over the valid pixels.
     * ``affine``: scale and shift in disparity (1/depth), fitted by least squares per image. This is the
-      standard protocol for relative models such as MiDaS, which predict affine-invariant disparity.
+      standard protocol for relative models such as ZipDepth, which predict affine-invariant disparity.
 
 ``median`` and ``affine`` use the ground truth and are therefore an *oracle upper bound*, not something
 the system can do at run time. They make relative and metric models comparable; ``raw`` and ``ground``
@@ -116,7 +116,7 @@ def align(pred: np.ndarray, gt: np.ndarray, mode: str, max_depth: float = 10.0) 
 def clip_depth(depth: np.ndarray, max_depth: float) -> np.ndarray:
     """Clips aligned depth to [MIN_DEPTH, max_depth] before scoring (standard NYU/KITTI protocol).
 
-    Without the clip, a few pixels predicted at hundreds of meters (e.g. Depth Pro in front of a wall)
+    Without the clip, a few pixels predicted at hundreds of meters (e.g. in front of a wall or the sky)
     dominate the AbsRel of a frame. NaN stays NaN.
 
     Args:
