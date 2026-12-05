@@ -33,6 +33,13 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument(
         "--models", help=f"models and groups, comma-separated; groups: {', '.join(registry.GROUPS)}"
     )
+    ap.add_argument(
+        "--finetuned",
+        action="append",
+        metavar="NAME=FILE",
+        help="register a fine-tuned checkpoint (scripts/finetune.py) under NAME, then list NAME in --models; "
+        "use a new NAME per training run (predictions are cached by name)",
+    )
     ap.add_argument("--datasets", help="comma-separated: sanpo, iphone")
     ap.add_argument("--device", choices=DEVICES)
     ap.add_argument("--sanpo-root", type=Path)
@@ -62,6 +69,12 @@ def main(argv: list[str] | None = None) -> None:
         for group, members in registry.GROUPS.items():
             print(f"group {group}: {', '.join(members)}")
         return
+
+    for item in args.finetuned or []:
+        name, _, path = item.partition("=")
+        if not path:
+            ap.error(f"--finetuned expects NAME=FILE, got {item!r}")
+        registry.register_checkpoint(name, Path(path))
 
     corridor = CorridorConfig()
     corridor_overrides = {

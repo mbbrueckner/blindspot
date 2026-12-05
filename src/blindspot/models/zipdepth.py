@@ -1,13 +1,42 @@
 """ZipDepth (ECCV 2026, lightweight, relative disparity), from the official GitHub repository."""
 
+from pathlib import Path
+
 import numpy as np
 
 from blindspot.core import Intrinsics
 from blindspot.models.base import DepthModel, ModelInfo, disparity_to_pseudo_depth
 from blindspot.models.registry import weights_dir
 
+MIN_DISPARITY = 0.01  # 1/m; fine-tuned checkpoints never predict farther than 100 m
 COMMIT = "91f3fd21e131641f51e8d35736d1958350180e3a"
 CHECKPOINT_URL = f"https://github.com/fabiotosi92/ZipDepth/raw/{COMMIT}/checkpoints/zipdepth_base.pth"
+
+
+def network_input(rgb: np.ndarray, input_size: int, device: str):
+    """Resizes an image to the network input of ``zipdepth.inference.predictor``.
+
+    Args:
+        rgb: Image, RGB uint8, shape (H, W, 3).
+        input_size: Shorter side of the network input in pixels; both sides become multiples of 32.
+        device: Torch device.
+
+    Returns:
+        Tensor of shape (1, 3, h, w) with values in [0, 1].
+    """
+    import cv2
+    import torch
+
+    h, w = rgb.shape[:2]
+    scale = input_size / min(h, w)
+    new_h, new_w = (max(32, int(round(v * scale / 32)) * 32) for v in (h, w))
+    x = cv2.resize(rgb, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+    return torch.from_numpy(x).to(device).permute(2, 0, 1)[None].float() / 255.0
+
+
+def metric_depth(disparity, scale: float, shift: float):
+    """Converts the output of a fine-tuned checkpoint (``torch.Tensor``) to depth in meters."""
+    return 1.0 / (scale * disparity + shift).clamp(min=MIN_DISPARITY)
 
 
 class ZipDepth(DepthModel):
@@ -19,15 +48,23 @@ class ZipDepth(DepthModel):
     Args:
         info: Static model description.
         input_size: Shorter side of the network input in pixels (official default 384).
+        checkpoint: Fine-tuned checkpoint (``scripts/finetune.py``) that predicts meters; ``None`` uses
+            the pretrained relative model.
     """
 
-    def __init__(self, info: ModelInfo, input_size: int = 384) -> None:
+    def __init__(self, info: ModelInfo, input_size: int = 384, checkpoint: str | None = None) -> None:
         """Stores the configuration; weights are loaded in :meth:`load`."""
         super().__init__(info)
         self.input_size = input_size
+        self.checkpoint = checkpoint
+        self.metric = None  # (scale, shift) of a fine-tuned checkpoint
 
-    def load(self, device: str) -> None:
+    def load(self, device: str, fuse: bool = True) -> None:
         """Downloads the checkpoint once (pinned commit), builds, loads and fuses the model.
+
+        Args:
+            device: Torch device.
+            fuse: Fuse the reparameterizable blocks; ``False`` keeps them separate for training.
 
         Raises:
             RuntimeError: If the checkpoint does not fit the architecture (missing weights).
@@ -37,8 +74,8 @@ class ZipDepth(DepthModel):
         from zipdepth.utils.model_utils import strip_state_dict_prefixes
 
         self.device = device
-        path = weights_dir() / "zipdepth_base.pth"
-        if not path.is_file():
+        path = Path(self.checkpoint) if self.checkpoint else weights_dir() / "zipdepth_base.pth"
+        if not self.checkpoint and not path.is_file():
             torch.hub.download_url_to_file(CHECKPOINT_URL, str(path))
         model = create_model(variant="base", upsample_unfold=True)
         state = torch.load(path, map_location="cpu", weights_only=True)
@@ -46,22 +83,24 @@ class ZipDepth(DepthModel):
         missing, _ = model.load_state_dict(state, strict=False)
         if missing:
             raise RuntimeError(f"ZipDepth checkpoint is missing {len(missing)} weights, e.g. {missing[:3]}")
+        if self.checkpoint:
+            saved = torch.load(path, map_location="cpu", weights_only=True)
+            self.metric = (saved["metric_scale"], saved["metric_shift"])
         self.module = model.to(device).eval()
-        self.module.fuse_for_inference()
+        if fuse:
+            self.module.fuse_for_inference()
 
     def predict(self, rgb: np.ndarray, intrinsics: Intrinsics) -> np.ndarray:
-        """Predicts relative disparity and returns pseudo-depth at the input resolution."""
-        import cv2
+        """Predicts pseudo-depth (pretrained) or meters (fine-tuned) at the input resolution."""
         import torch
         import torch.nn.functional as F
 
         h, w = rgb.shape[:2]
-        scale = self.input_size / min(h, w)
-        new_h, new_w = (max(32, int(round(v * scale / 32)) * 32) for v in (h, w))
-        x = cv2.resize(rgb, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
-        x = torch.from_numpy(x).to(self.device).permute(2, 0, 1)[None].float() / 255.0
+        x = network_input(rgb, self.input_size, self.device)
         with torch.inference_mode():
             disp = self.module(x)
             disp = disp.reshape(1, 1, *disp.shape[-2:])
-            disp = F.interpolate(disp, (h, w), mode="bilinear", align_corners=True)
-        return disparity_to_pseudo_depth(disp[0, 0].float().cpu().numpy())
+            disp = F.interpolate(disp, (h, w), mode="bilinear", align_corners=True)[0, 0].float()
+        if self.metric:
+            return metric_depth(disp, *self.metric).cpu().numpy()
+        return disparity_to_pseudo_depth(disp.cpu().numpy())

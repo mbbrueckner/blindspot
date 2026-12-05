@@ -5,6 +5,6 @@ import importlib
 import pytest
 
 
-@pytest.mark.parametrize("name", ["data", "eval", "models", "alerts", "scaling", "viz"])
+@pytest.mark.parametrize("name", ["data", "eval", "models", "alerts", "scaling", "viz", "train"])
 def test_subpackages_import(name):
     assert importlib.import_module(f"blindspot.{name}").__doc__

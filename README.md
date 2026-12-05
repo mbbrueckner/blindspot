@@ -41,9 +41,12 @@ src/blindspot/
     export.py          all numbers of a run as one long-format CSV
     pipeline.py        one run: data -> predictions -> metrics -> figures and CSV; presets
   viz/               performance figures (matplotlib, optional): plots.py, style.py
+  train/             fine-tuning (WP 2.3)
+    finetune.py        crop, augmentation, loss, validation and training loop for ZipDepth
 scripts/             thin command line entry points
   run_eval.py          the evaluation (one command, see below)
   predict.py           fills the cache from a separate model environment
+  finetune.py          fine-tunes ZipDepth to metric depth, saves the best checkpoint
   check_recordings.py  checks names, manifest and frame alignment of the iPhone recordings
   setup_model_envs.sh  creates the separate environments for UniDepth and DA3
   make_splits.py       session-level SANPO splits into planning/splits/
@@ -159,7 +162,7 @@ Predictions are cached in `results/cache/<model>/` (float16), so a second run on
 figures and the CSV (seconds). `--recompute` ignores the cache. A model that fails to load or run is listed
 with its reason and the run continues.
 
-What is measured: AbsRel, RMSE and δ1 per depth range (0-2, 2-5, 5-10 m, all) with four alignments
+What is measured: AbsRel, RMSE and δ1 per depth range (0-1, 0-2, 2-5, 5-10 m, all) with four alignments
 (`raw` for metric models; `ground`, the ground scaling of WP 2.2, for all models; `median` and `affine` use
 the ground truth and are an oracle upper bound), how well ground scaling worked (fit rate, fallbacks, scale
 error against the oracle, plane pitch against the measured gravity),
@@ -171,3 +174,18 @@ Ground scaling uses the camera height from the manifest (`camera_height_m`, othe
 default 1.30 m) and the gravity direction from the camera poses (ARKit for the iPhone recordings,
 `camera_poses.csv` for SANPO; without them a level camera is assumed). Its parameters
 are `GroundConfig` in `blindspot/scaling/ground.py`.
+
+## Fine-tuning (WP 2.3)
+
+```bash
+uv sync --extra models --extra github
+uv run python scripts/finetune.py --out results/ft/zip_01.pt \
+    --extra-train-root data/sanpo/synthetic --extra-val-root data/sanpo/synthetic_val
+# Evaluate against the pretrained model (use a new name per training run: predictions are cached by name)
+uv run python scripts/run_eval.py --finetuned zip_01=results/ft/zip_01.pt --models zipdepth,zip_01
+```
+
+So far only ZipDepth can be fine-tuned. Its relative disparity is read as metric inverse depth
+(`1 / (scale * d + shift)`, fitted once to the pretrained model), so the checkpoint predicts meters. Wider
+images are center cropped to 60 degrees horizontal field of view (`--hfov`). Our iPhone test recordings are
+never used: `--iphone-root` loads only recordings with `split = train` in the manifest.
