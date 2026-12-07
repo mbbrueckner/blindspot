@@ -219,6 +219,10 @@ uv run python scripts/finetune.py --out results/ft/zip_01.pt \
 uv run python scripts/run_eval.py --finetuned zip_01=results/ft/zip_01.pt --models zipdepth,zip_01
 ```
 
+Checkpoints are chosen by the validation error averaged over SANPO and our recordings (the last 20 % of each
+training recording, `--iphone-val-fraction`). Experiment switches: `--cosine`, `--iphone-share`, `--near-weight`,
+`--grad-weight`, `--freeze-encoder`, `--lr`.
+
 So far only ZipDepth can be fine-tuned. Its relative disparity is read as metric inverse depth
 (`1 / (scale * d + shift)`, fitted once to the pretrained model), so the checkpoint predicts meters. The
 network predicts for a canonical focal length and the result is rescaled with the intrinsics of the camera. Our iPhone test recordings are
