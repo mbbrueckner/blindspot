@@ -49,6 +49,7 @@ scripts/             thin command line entry points
   make_splits.py       session-level SANPO splits into planning/splits/
   make_annotations.py  obstacle annotation JSON from SANPO masks into planning/annotations/
   download_iphone.py   our recordings from the private Hugging Face dataset into data/iPhone/
+  upload_iphone.py     packs, checks and uploads new recordings, pins the new dataset revision
   pack_recordings.py   packs the depth and confidence PNGs of a recording into depth.zip
   download_sanpo.py, calibrate.py
 tests/               pytest with synthetic data and dummy models (no torch, no network, no weights)
@@ -112,15 +113,18 @@ Every recording is a Stray Scanner export in `data/iPhone/<recording>/` (`rgb.mp
 `camera_matrix.csv`, `imu.csv` and the PNG folders `depth/` and `confidence/`). In the dataset the PNG
 folders are packed into `depth.zip`, which holds the same files byte for byte (two PNGs per frame would mean
 about 750 files per minute of recording). The loader reads `depth.zip` if it exists, otherwise the folders.
-To add recordings:
+To add recordings, copy the exports to `data/iPhone/` (named as below), add a row per recording to
+`recordings.csv` and run:
 
 ```bash
-uv run python scripts/pack_recordings.py data/iPhone --remove     # depth/ + confidence/ -> depth.zip
-uv run python scripts/check_recordings.py data/iPhone             # after adding rows to recordings.csv
-uv run --extra hub hf upload blindspot-fsu/iPhone-data data/iPhone . --repo-type dataset
+uv run --extra hub python scripts/upload_iphone.py         # plan: packs and checks the new recordings
+uv run --extra hub python scripts/upload_iphone.py --yes   # uploads them and pins the commit in HF_REVISION
+git add src/blindspot/data/recordings.py && git commit -m "chore: pin iphone dataset with new recordings"
 ```
 
-Then pin the new commit in `HF_REVISION`. Every folder is named
+The upload script only adds recordings that are not in the dataset yet (with `recordings.csv`); it never
+changes uploaded ones and refuses to change their split. `--remove` deletes the PNG folders after the upload;
+`scripts/pack_recordings.py` packs without uploading. Every folder is named
 
 ```
 <env>_<scene>_<light>_<obstacles>_<nn>        e.g. out_sidewalk_day_bollard-bike_01
