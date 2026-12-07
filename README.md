@@ -31,6 +31,9 @@ src/blindspot/
   alerts/            alert logic (WP 3.1)
     corridor.py        walking corridor in 3D and alerts per image third
     naive.py           naive baseline without corridor
+  audio/             stereo audio feedback (WP 3.2)
+    beeps.py           nearest alert -> stereo beeps (pan by direction, rate by distance), pure numpy
+    player.py          live output through the sound card (optional extra `audio`)
   eval/              evaluation framework (WP 5.1, 2.1)
     metrics.py         depth error (per depth range, binned by distance), alert metrics, latency
     alignment.py       raw, ground, median and affine alignment (the last two are an oracle)
@@ -51,6 +54,7 @@ scripts/             thin command line entry points
   download_iphone.py   our recordings from the private Hugging Face dataset into data/iPhone/
   upload_iphone.py     packs, checks and uploads new recordings, pins the new dataset revision
   pack_recordings.py   packs the depth and confidence PNGs of a recording into depth.zip
+  audio_demo.py        puts the stereo beeps of an own recording on its video (needs ffmpeg)
   download_sanpo.py, calibrate.py
 tests/               pytest with synthetic data and dummy models (no torch, no network, no weights)
 ```
@@ -71,6 +75,7 @@ needs numpy, OpenCV and Pillow; everything else is an extra:
 | `viz` | matplotlib for the figures |
 | `hub` | huggingface-hub to download our recordings |
 | `video` | PyAV, fallback decoder if OpenCV cannot read the HEVC videos |
+| `audio` | sounddevice (PortAudio) for live stereo beeps |
 
 **Linux PC with NVIDIA GPU** (final numbers):
 
@@ -205,3 +210,18 @@ Ground scaling uses the camera height from the manifest (`camera_height_m`, othe
 default 1.30 m) and the gravity direction from the camera poses (ARKit for the iPhone recordings,
 `camera_poses.csv` for SANPO; without them a level camera is assumed). Its parameters
 are `GroundConfig` in `blindspot/scaling/ground.py`.
+
+## Audio feedback (WP 3.2)
+
+Only the nearest alert is played, like a parking sensor. The side tells the direction: left and right
+alerts play on one ear, center on both (constant-power panning). The beep rate tells the distance: the
+interval between beeps shrinks linearly from 1.0 s at 5 m to 0.12 s at 0.5 m. A short 880 Hz beep with
+fades avoids clicks. The parameters are `AudioConfig` in `blindspot/audio/beeps.py`.
+
+```bash
+# The video of an own recording with the beeps of the corridor alerts on its LiDAR depth
+# (written to results/<recording>_audio.mp4; needs ffmpeg, listen with headphones)
+uv run python scripts/audio_demo.py in_corridor_day_wall_01
+```
+
+The real-time loop (WP 3.3) uses `BeepPlayer` and calls `player.update(alerts)` once per frame.
