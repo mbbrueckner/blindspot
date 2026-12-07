@@ -62,9 +62,6 @@ tests/               pytest with synthetic data and dummy models (no torch, no n
 results are never committed. Weights are cached in `~/.cache/blindspot/weights` (override with
 `BLINDSPOT_WEIGHTS`), Hugging Face and torch hub use their own caches.
 
-Large recordings (images and videos) are kept in the private repository
-[blindspot-data](https://github.com/mbbrueckner/blindspot-data) (Git LFS).
-
 ## Setup
 
 Dependencies are managed with [uv](https://docs.astral.sh/uv/). The core (loaders, metrics, alert logic) only
