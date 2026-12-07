@@ -49,6 +49,7 @@ scripts/             thin command line entry points
   make_splits.py       session-level SANPO splits into planning/splits/
   make_annotations.py  obstacle annotation JSON from SANPO masks into planning/annotations/
   download_iphone.py   our recordings from the private Hugging Face dataset into data/iPhone/
+  pack_recordings.py   packs the depth and confidence PNGs of a recording into depth.zip
   download_sanpo.py, calibrate.py
 tests/               pytest with synthetic data and dummy models (no torch, no network, no weights)
 ```
@@ -104,12 +105,22 @@ uv run --extra hub python scripts/download_iphone.py --split test  # only one sp
 ```
 
 The script downloads the revision pinned in `HF_REVISION` (`src/blindspot/data/recordings.py`), so every
-evaluation sees the same data; `--revision main` gets the newest state. New recordings are uploaded with
-`hf upload blindspot-fsu/iPhone-data data/iPhone . --repo-type dataset`; afterwards the new commit is pinned
-in `HF_REVISION`.
+evaluation sees the same data; `--revision main` gets the newest state. A re-run only downloads changed
+files. Files deleted or renamed on the Hub stay on disk, so delete such folders by hand.
 
-Every recording is a Stray Scanner export in `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`,
-`confidence/`, `odometry.csv`, `camera_matrix.csv`, `imu.csv`). Every folder is named
+Every recording is a Stray Scanner export in `data/iPhone/<recording>/` (`rgb.mp4`, `odometry.csv`,
+`camera_matrix.csv`, `imu.csv` and the PNG folders `depth/` and `confidence/`). In the dataset the PNG
+folders are packed into `depth.zip`, which holds the same files byte for byte (two PNGs per frame would mean
+about 750 files per minute of recording). The loader reads `depth.zip` if it exists, otherwise the folders.
+To add recordings:
+
+```bash
+uv run python scripts/pack_recordings.py data/iPhone --remove     # depth/ + confidence/ -> depth.zip
+uv run python scripts/check_recordings.py data/iPhone             # after adding rows to recordings.csv
+uv run --extra hub hf upload blindspot-fsu/iPhone-data data/iPhone . --repo-type dataset
+```
+
+Then pin the new commit in `HF_REVISION`. Every folder is named
 
 ```
 <env>_<scene>_<light>_<obstacles>_<nn>        e.g. out_sidewalk_day_bollard-bike_01
@@ -132,7 +143,8 @@ recording,split,camera_height_m,weather,original_name,notes
 out_sidewalk_day_bollard-bike_01,test,1.35,cloudy,1b8a88dae2,
 ```
 
-`split` is `test` or `train`; with a manifest, the evaluation uses the `test` recordings only. Check the
+`split` is `test` or `train`; with a manifest, the evaluation uses the `test` recordings only. `test`
+recordings are never used for training or checkpoint selection; `train` recordings come from other places. Check the
 folder with `uv run python scripts/check_recordings.py data/iPhone`.
 
 Loader details: depth is millimeters at 256x192, only ARKit confidence 2 is kept, intrinsics come per frame
