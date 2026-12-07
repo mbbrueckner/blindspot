@@ -96,6 +96,16 @@ def test_recordings_are_split_in_time_and_own_frames_get_their_share():
     assert sample_weights(mixed, None) is None
 
 
+def test_canonical_target_marks_invalid_pixels_and_removes_the_focal_length():
+    from blindspot.train.upstream import canonical_target
+
+    depth = np.array([[2.0, np.nan], [0.0, 20.0]], dtype=np.float32)
+    sample = SimpleNamespace(depth=depth, intrinsics=Intrinsics(2.0 * 400 * 2 / 384, 1.0, 1.0, 1.0))
+    target = canonical_target(sample, 384)
+    assert target[0, 0] == pytest.approx(1.0)  # focal ratio 2
+    assert target[0, 1] == target[1, 0] == target[1, 1] == 0.0
+
+
 def test_register_checkpoint(tmp_path: Path):
     with pytest.raises(FileNotFoundError):
         registry.register_checkpoint("ft_test", tmp_path / "missing.pt")

@@ -82,6 +82,12 @@ def main() -> None:
     ap.add_argument("--cosine", action="store_true", help="cosine learning rate decay")
     ap.add_argument("--near-weight", type=float, default=1.0, help="loss weight of pixels below 2 m")
     ap.add_argument("--grad-weight", type=float, default=0.0, help="weight of the gradient loss")
+    ap.add_argument(
+        "--upstream",
+        action="store_true",
+        help="train with the original ZipDepth trainer and recipe (needs `uv run --with albumentations --with PyTurboJPEG`); "
+        "uses --steps, --batch-size, --lr (peak) and --seed",
+    )
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--lr", type=float, default=1e-5, help="encoder learning rate (decoder: 10x)")
@@ -105,6 +111,14 @@ def main() -> None:
     for root in args.extra_val_root:
         val += load_sanpo(root, sessions=_all_sessions(root))
     val += own_val
+    if args.upstream:
+        from blindspot.train.upstream import fine_tune_upstream
+
+        fine_tune_upstream(
+            train, val, args.out, steps=args.steps, batch_size=args.batch_size, lr=args.lr, seed=args.seed
+        )
+        print(f"Saved the final checkpoint to {args.out}")
+        return
     fine_tune(
         train,
         val,
