@@ -53,7 +53,7 @@ MANIFEST_COLUMNS = ("recording", "split", "camera_height_m", "weather", "origina
 # Private Hugging Face dataset with all recordings and the manifest (scripts/download_iphone.py). The
 # revision is pinned so every evaluation sees the same data; bump it after uploading new recordings.
 HF_REPO = "blindspot-fsu/iPhone-data"
-HF_REVISION = "6d80dd0cb5be333cb71f84caea73ee2299a68c61"
+HF_REVISION = "6db3f0cf2cb33ee40612d9842d6e74c8759e2cc2"
 
 _NN = re.compile(r"\d{2}")
 
