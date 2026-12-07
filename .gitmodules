@@ -1,0 +1,3 @@
+[submodule "data/iPhone"]
+	path = data/iPhone
+	url = https://github.com/mbbrueckner/blindspot-data.git
