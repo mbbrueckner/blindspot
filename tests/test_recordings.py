@@ -146,3 +146,37 @@ def test_load_iphone_uses_manifest_split(tmp_path):
     names = ["out_sidewalk_day_pole_01", "in_room_artificial_none_01"]
     samples, _ = load_iphone(tmp_path, names, split=None, stride=1, scale=1, max_recordings=1)
     assert len({s.tags["recording"] for s in samples}) == 2  # an explicit list is not cut
+
+
+# ---- Download selection (scripts/download_iphone.py, no network) ----
+
+
+def _download_module():
+    import importlib.util
+    import pathlib
+
+    path = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "download_iphone.py"
+    spec = importlib.util.spec_from_file_location("download_iphone", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_download_selection():
+    select = _download_module().select_patterns
+    manifest = {
+        "out_sidewalk_day_pole_01": recordings.ManifestEntry("out_sidewalk_day_pole_01", "test"),
+        "in_room_artificial_none_01": recordings.ManifestEntry("in_room_artificial_none_01", "train"),
+    }
+    root = ["README.md", "recordings.csv"]
+    assert select(manifest) is None  # everything
+    assert select(manifest, split="train") == root + ["in_room_artificial_none_01/*"]
+    assert select(None, names=["in_corridor_day_wall_01"]) == root + ["in_corridor_day_wall_01/*"]
+    with pytest.raises(ValueError, match="needs recordings.csv"):
+        select(None, split="test")
+    with pytest.raises(ValueError, match="not in recordings.csv"):
+        select(manifest, names=["in_corridor_day_wall_01"])
+    with pytest.raises(ValueError, match="no recording"):
+        select(manifest, split="train", names=["out_sidewalk_day_pole_01"])
+    with pytest.raises(ValueError, match="5 parts"):
+        select(None, names=["1b8a88dae2"])
