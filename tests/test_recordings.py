@@ -1,11 +1,31 @@
 """Recording names, manifest and the Stray Scanner loader (WP 1.3)."""
 
+import importlib.util
+import pathlib
+import zipfile
+
 import numpy as np
 import pytest
 from conftest import DEPTH_H, DEPTH_W, FX, frame_value, write_stray_recording
 
 from blindspot.data import recordings, stray
 from blindspot.data.datasets import load_iphone
+
+SCRIPTS = pathlib.Path(__file__).resolve().parent.parent / "scripts"
+
+
+def load_script(name):
+    """Imports ``scripts/<name>.py`` as a module."""
+    spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run_script(name, *args):
+    """Calls ``main`` of ``scripts/<name>.py`` with the given arguments."""
+    load_script(name).main([str(a) for a in args])
+
 
 # ---- Names ----
 
@@ -120,6 +140,39 @@ def test_stray_loader_stride_max_frames_tags_and_fallback(tmp_path):
     assert s.intrinsics.fx == pytest.approx(FX * DEPTH_W / 1920)  # camera_matrix.csv fallback
 
 
+def test_packed_recording_loads_like_the_pngs(tmp_path):
+    rec = write_stray_recording(tmp_path, n_depth=6)
+    before = stray.load_recording(rec, stride=1, scale=1)
+    out = stray.pack_recording(rec)
+    with zipfile.ZipFile(out) as z:
+        assert (
+            len(z.namelist()) == 12 and z.read("depth/000002.png") == (rec / "depth/000002.png").read_bytes()
+        )
+        assert all(i.compress_type == zipfile.ZIP_STORED for i in z.infolist())
+    for sub in ("depth", "confidence"):  # only the packed file is left
+        for f in (rec / sub).iterdir():
+            f.unlink()
+        (rec / sub).rmdir()
+    assert stray.DepthFrames(rec).packed and stray.depth_indices(rec) == list(range(6))
+    assert recordings.find_recordings(tmp_path) == ([rec.name], [])
+    after = stray.load_recording(rec, stride=1, scale=1)
+    assert [s.frame_id for s in after] == [s.frame_id for s in before]
+    for a, b in zip(before, after):
+        np.testing.assert_array_equal(a.depth, b.depth)  # NaN where confidence 1, as before
+
+
+def test_pack_script_removes_pngs_only_after_packing(tmp_path):
+    write_stray_recording(tmp_path, "out_sidewalk_day_pole_01", n_depth=3)
+    rec = write_stray_recording(tmp_path, "in_room_day_none_01", n_depth=3)
+    (rec / "depth" / "000001.png").unlink()  # gap: cannot be packed
+    with pytest.raises(SystemExit) as exit_info:
+        run_script("pack_recordings", tmp_path, "--remove")
+    assert exit_info.value.code == 1
+    assert (tmp_path / "out_sidewalk_day_pole_01" / "depth.zip").is_file()
+    assert not (tmp_path / "out_sidewalk_day_pole_01" / "depth").exists()
+    assert (rec / "depth").is_dir() and not (rec / "depth.zip").exists()
+
+
 def test_stray_loader_rejects_invalid_name(tmp_path):
     rec = write_stray_recording(tmp_path, "96562a0c0a", n_depth=2)
     with pytest.raises(ValueError, match="5 parts"):
@@ -151,19 +204,8 @@ def test_load_iphone_uses_manifest_split(tmp_path):
 # ---- Download selection (scripts/download_iphone.py, no network) ----
 
 
-def _download_module():
-    import importlib.util
-    import pathlib
-
-    path = pathlib.Path(__file__).resolve().parent.parent / "scripts" / "download_iphone.py"
-    spec = importlib.util.spec_from_file_location("download_iphone", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def test_download_selection():
-    select = _download_module().select_patterns
+    select = load_script("download_iphone").select_patterns
     manifest = {
         "out_sidewalk_day_pole_01": recordings.ManifestEntry("out_sidewalk_day_pole_01", "test"),
         "in_room_artificial_none_01": recordings.ManifestEntry("in_room_artificial_none_01", "train"),
