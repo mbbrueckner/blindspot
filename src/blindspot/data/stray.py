@@ -111,7 +111,7 @@ def pack_recording(recording: Path) -> Path:
     """Packs the depth and confidence PNGs of a recording into ``depth.zip`` (byte for byte, uncompressed).
 
     The archive is written next to the folders and checked against them; the folders are kept (the loader
-    prefers the archive).
+    prefers the archive). Packing is deterministic: the same PNGs give a byte-identical archive.
 
     Args:
         recording: Recording folder with ``depth/`` and usually ``confidence/``.
@@ -136,8 +136,10 @@ def pack_recording(recording: Path) -> Path:
     out = recording / PACKED_DEPTH
     tmp = recording / f".{PACKED_DEPTH}.tmp"
     with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
-        for name in names:
-            z.write(recording / name, name)
+        for name in names:  # fixed time stamp: the same PNGs always give the same archive
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            z.writestr(info, (recording / name).read_bytes())
     with zipfile.ZipFile(tmp) as z:
         if z.namelist() != names or any(z.read(n) != (recording / n).read_bytes() for n in names):
             tmp.unlink()

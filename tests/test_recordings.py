@@ -1,6 +1,7 @@
 """Recording names, manifest and the Stray Scanner loader (WP 1.3)."""
 
 import importlib.util
+import os
 import pathlib
 import zipfile
 
@@ -149,6 +150,9 @@ def test_packed_recording_loads_like_the_pngs(tmp_path):
             len(z.namelist()) == 12 and z.read("depth/000002.png") == (rec / "depth/000002.png").read_bytes()
         )
         assert all(i.compress_type == zipfile.ZIP_STORED for i in z.infolist())
+    first = out.read_bytes()
+    os.utime(rec / "depth" / "000002.png", (0, 0))  # other file time, same content
+    assert stray.pack_recording(rec).read_bytes() == first  # deterministic
     for sub in ("depth", "confidence"):  # only the packed file is left
         for f in (rec / sub).iterdir():
             f.unlink()
@@ -222,3 +226,43 @@ def test_download_selection():
         select(manifest, split="train", names=["out_sidewalk_day_pole_01"])
     with pytest.raises(ValueError, match="5 parts"):
         select(None, names=["1b8a88dae2"])
+
+
+# ---- Upload plan (scripts/upload_iphone.py, no network) ----
+
+
+def test_upload_plan_only_adds_new_recordings_and_keeps_splits():
+    plan = load_script("upload_iphone").plan_upload
+    entry = recordings.ManifestEntry
+    old, new = "in_corridor_day_wall_01", "out_park_day_bin_01"
+    remote = {old: entry(old, "test")}
+    manifest = {old: entry(old, "test"), new: entry(new, "train")}
+    assert plan([old, new], manifest, {old}, remote) == ([new], [])
+    assert plan([old, new], {old: entry(old, "test")}, {old}, remote)[1] == [
+        f"{new}: no row in recordings.csv"
+    ]
+    _, problems = plan([new], {new: entry(new, "train")}, {old}, remote)  # row of an uploaded one dropped
+    assert problems == [f"{old}: in the dataset, but missing in recordings.csv"]
+    _, problems = plan([old], {old: entry(old, "train")}, {old}, remote)
+    assert problems == [f"{old}: split test in the dataset cannot change to train"]
+    _, problems = plan([], manifest, {old}, remote)
+    assert problems == [f"{new}: in recordings.csv, but neither local nor in the dataset"]
+
+
+def test_upload_files_and_set_revision(tmp_path):
+    module = load_script("upload_iphone")
+    rec = write_stray_recording(tmp_path, n_depth=3)
+    assert module.check_recording(rec) is None and (rec / "depth.zip").is_file()
+    (rec / ".cache").mkdir()
+    (rec / ".cache" / "x.metadata").write_text("")
+    names = [p.name for p in module.upload_files(rec)]
+    assert names == ["camera_matrix.csv", "depth.zip", "odometry.csv", "rgb.mp4"]
+    for d in (1, 2):  # 1 depth map left, but 2 video frames
+        (rec / "depth" / f"{d:06d}.png").unlink()
+    assert "cannot align" in module.check_recording(rec)
+    source = tmp_path / "recordings.py"
+    source.write_text('X = 1\nHF_REVISION = "abc123"\nY = 2\n')
+    module.set_revision(source, "def456")
+    assert source.read_text() == 'X = 1\nHF_REVISION = "def456"\nY = 2\n'
+    with pytest.raises(ValueError, match="exactly one"):
+        module.set_revision(rec / "odometry.csv", "x")
