@@ -53,7 +53,8 @@ tests/               pytest with synthetic data and dummy models (no torch, no n
 ```
 
 `data/`, `results/` and `envs/` in the repository root are git-ignored. Datasets, model weights and
-results are never committed. Weights are cached in `~/.cache/blindspot/weights` (override with
+results are never committed to this repository; the only exception is `data/iPhone/`, our own recordings,
+which is a submodule pointing to the separate data repository (see below). Weights are cached in `~/.cache/blindspot/weights` (override with
 `BLINDSPOT_WEIGHTS`), Hugging Face and torch hub use their own caches.
 
 ## Setup
@@ -90,6 +91,19 @@ UniDepthV2 and Depth Anything 3 Metric need their own environments (conflicting 
 [docs/models.md](docs/models.md)): `bash scripts/setup_model_envs.sh`.
 
 ## Own recordings (WP 1.3)
+
+The recordings live in a separate private repository,
+[blindspot-data](https://github.com/mbbrueckner/blindspot-data), included as the submodule `data/iPhone`.
+Videos and images are stored with Git LFS, so install it once before fetching:
+
+```bash
+git lfs install                          # once per machine
+git submodule update --init              # after cloning, or: git clone --recurse-submodules <url>
+git submodule update --remote data/iPhone   # pull new recordings from the data repository
+```
+
+New recordings are committed and pushed in `data/iPhone` first; afterwards commit the new submodule
+commit (`git add -f data/iPhone`, since `data/` is ignored) in this repository.
 
 Stray Scanner exports go to `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`, `confidence/`,
 `odometry.csv`, `camera_matrix.csv`). Every folder is named
