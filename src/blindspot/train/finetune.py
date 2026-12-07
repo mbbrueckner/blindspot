@@ -7,12 +7,16 @@ the one of :class:`~blindspot.models.zipdepth.ZipDepth`. The network does not kn
 predicts depth for a canonical camera, which is rescaled with the intrinsics of each frame
 (:func:`~blindspot.models.zipdepth.focal_ratio`); cameras with different fields of view can be mixed.
 
-Shortcuts: batch norm statistics stay frozen (one frame per forward pass), fp32 only, no learning rate
-schedule; upgrade when the validation error stops improving.
+The checkpoint is chosen by the validation AbsRel averaged over datasets (SANPO, iPhone), so the many
+synthetic frames do not outvote our recordings. All scores are raw metric depth, never aligned to the
+reference.
+
+Shortcuts: batch norm statistics stay frozen (one frame per forward pass), fp32 only.
 """
 
 import json
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Sequence
 
@@ -31,6 +35,7 @@ from blindspot.models.zipdepth import (
 )
 
 MAX_DEPTH = 10.0  # meters; reference pixels beyond this are ignored in loss and validation
+NEAR_DEPTH = 2.0  # meters; the range that matters for warnings
 
 
 def augment(rgb: np.ndarray, depth: np.ndarray, rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
@@ -51,7 +56,7 @@ def augment(rgb: np.ndarray, depth: np.ndarray, rng: np.random.Generator) -> tup
     return np.ascontiguousarray(out), np.ascontiguousarray(depth)
 
 
-def depth_loss(pred, gt, max_depth: float = MAX_DEPTH):
+def depth_loss(pred, gt, max_depth: float = MAX_DEPTH, near_weight: float = 1.0, grad_weight: float = 0.0):
     """Computes AbsRel plus the mean absolute log error over the valid reference pixels.
 
     AbsRel pushes the absolute scale, the log term keeps near and far pixels balanced.
@@ -60,6 +65,9 @@ def depth_loss(pred, gt, max_depth: float = MAX_DEPTH):
         pred: Predicted depth in meters, ``torch.Tensor`` of any shape.
         gt: Reference depth in meters, same shape; NaN, <= 0 or beyond ``max_depth`` is ignored.
         max_depth: Largest reference depth that counts, in meters.
+        near_weight: Weight of pixels closer than ``NEAR_DEPTH`` relative to the others.
+        grad_weight: Weight of the gradient term (differences of the log error between neighboring pixels,
+            steps of 1 and 4 pixels), which sharpens edges; needs 2D inputs.
 
     Returns:
         Scalar loss tensor (0 with gradient if no pixel is valid).
@@ -70,7 +78,19 @@ def depth_loss(pred, gt, max_depth: float = MAX_DEPTH):
     if not valid.any():
         return pred.sum() * 0.0
     p, g = pred[valid].clamp(min=1e-3), gt[valid]
-    return ((p - g).abs() / g).mean() + (torch.log(p) - torch.log(g)).abs().mean()
+    error = (p - g).abs() / g + (torch.log(p) - torch.log(g)).abs()
+    weight = 1.0 + (near_weight - 1.0) * (g < NEAR_DEPTH)
+    loss = (error * weight).sum() / weight.sum()
+    if grad_weight:
+        diff = torch.log(pred.clamp(min=1e-3)) - torch.log(torch.where(valid, gt, torch.ones_like(gt)))
+        for step in (1, 4):
+            for dim in (0, 1):
+                n = diff.shape[dim] - step
+                both = valid.narrow(dim, 0, n) & valid.narrow(dim, step, n)
+                if both.any():
+                    jump = diff.narrow(dim, step, n) - diff.narrow(dim, 0, n)
+                    loss = loss + grad_weight * jump[both].abs().mean()
+    return loss
 
 
 def fit_scale_shift(disparity: np.ndarray, depth: np.ndarray) -> tuple[float, float]:
@@ -149,6 +169,49 @@ def evaluate(
     }
 
 
+def evaluate_by_dataset(model, samples: Sequence[Sample], *score) -> dict:
+    """Scores samples per ``dataset`` tag, over all depths and up to ``NEAR_DEPTH``.
+
+    Args:
+        model: ZipDepth network (not fused).
+        samples: Frames with reference depth.
+        *score: ``scale, shift, input_size, device`` as in :func:`evaluate`.
+
+    Returns:
+        Dict dataset -> metrics of :func:`evaluate`, plus ``near_abs_rel`` and ``near_delta1``.
+    """
+    groups: dict[str, list[Sample]] = {}
+    for s in samples:
+        groups.setdefault(s.tags.get("dataset", "?"), []).append(s)
+    out = {}
+    for name, group in groups.items():
+        near = [replace(s, depth=np.where(s.depth <= NEAR_DEPTH, s.depth, np.nan)) for s in group]
+        m = evaluate(model, near, *score)
+        out[name] = evaluate(model, group, *score) | {
+            "near_abs_rel": m["abs_rel"],
+            "near_delta1": m["delta1"],
+        }
+    return out
+
+
+def sample_weights(train: Sequence[Sample], iphone_share: float | None) -> np.ndarray | None:
+    """Computes sampling probabilities so that our recordings make up ``iphone_share`` of the batches.
+
+    Args:
+        train: Training frames.
+        iphone_share: Wanted share of iPhone frames in [0, 1]; ``None`` samples uniformly.
+
+    Returns:
+        Probabilities per frame, or ``None`` for uniform sampling.
+    """
+    if iphone_share is None:
+        return None
+    own = np.array([s.tags.get("dataset") == "iphone" for s in train])
+    if not own.any() or own.all():
+        return None
+    return np.where(own, iphone_share / own.sum(), (1 - iphone_share) / (~own).sum())
+
+
 def fine_tune(
     train: Sequence[Sample],
     val: Sequence[Sample],
@@ -163,6 +226,10 @@ def fine_tune(
     device: str = "auto",
     seed: int = 0,
     log: Callable[[str], None] = print,
+    cosine: bool = False,
+    iphone_share: float | None = None,
+    near_weight: float = 1.0,
+    grad_weight: float = 0.0,
 ) -> dict:
     """Fine-tunes ZipDepth and saves the checkpoint with the best validation AbsRel.
 
@@ -180,6 +247,10 @@ def fine_tune(
         device: "auto", "cuda", "mps" or "cpu".
         seed: Seed for sampling and augmentation.
         log: Called with one line of progress text.
+        cosine: Decay the learning rates to 0 over the run (cosine).
+        iphone_share: Share of our recordings in each batch, ``None`` samples uniformly.
+        near_weight: See :func:`depth_loss`.
+        grad_weight: See :func:`depth_loss`.
 
     Returns:
         Dict with the configuration, the initial scale, the validation history and the best step.
@@ -210,36 +281,42 @@ def fine_tune(
     if not freeze_encoder:
         groups.append({"params": model.encoder.parameters(), "lr": lr})
     opt = torch.optim.AdamW(groups)
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps) if cosine else None
+    probs = sample_weights(train, iphone_share)
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     score = (scale, shift, input_size, device)
-    before = evaluate(model, val, *score) if val else {}
+    before = evaluate_by_dataset(model, val, *score)
     log(f"{len(train)} train, {len(val)} val frames; scale {scale:.4g}, shift {shift:.4g}; before: {before}")
     history, best, best_step, t0 = [], float("inf"), 0, time.time()
 
     for step in range(1, steps + 1):
         loss_sum = 0.0
         n = min(batch_size, len(train))
-        for i in rng.choice(len(train), n, replace=False):
+        for i in rng.choice(len(train), n, replace=False, p=probs):
             s = train[i]
             rgb, depth = augment(s.rgb, s.depth, rng)
             d = model(network_input(rgb, input_size, device))[0, 0]
             gt = cv2.resize(depth, (d.shape[1], d.shape[0]), interpolation=cv2.INTER_NEAREST)
             ratio = focal_ratio(s.intrinsics, s.depth.shape, input_size, CANONICAL_FOCAL)
             pred = metric_depth(d, scale, shift, ratio)
-            loss = depth_loss(pred, torch.from_numpy(gt).to(device)) / n
+            target = torch.from_numpy(gt).to(device)
+            loss = depth_loss(pred, target, near_weight=near_weight, grad_weight=grad_weight) / n
             loss.backward()
             loss_sum += loss.item()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         opt.zero_grad()
+        if schedule:
+            schedule.step()
         if step % eval_every == 0 or step == steps:
-            m = evaluate(model, val, *score) if val else {}
-            history.append({"step": step, "train_loss": loss_sum, **m})
+            m = evaluate_by_dataset(model, val, *score)
+            mean = float(np.mean([g["abs_rel"] for g in m.values()])) if m else float("nan")
+            history.append({"step": step, "train_loss": loss_sum, "abs_rel": mean, "val": m})
             log(f"step {step}: loss {loss_sum:.3f}, val {m}, {(time.time() - t0) / step:.2f} s/step")
-            if not val or m["abs_rel"] < best:
-                best, best_step = m.get("abs_rel", best), step
+            if not val or mean < best:
+                best, best_step = (mean if val else best), step
                 torch.save(
                     {
                         "model_state_dict": model.state_dict(),
@@ -256,6 +333,10 @@ def fine_tune(
         "lr": lr,
         "head_lr_factor": head_lr_factor,
         "freeze_encoder": freeze_encoder,
+        "cosine": cosine,
+        "iphone_share": iphone_share,
+        "near_weight": near_weight,
+        "grad_weight": grad_weight,
         "canonical_focal": CANONICAL_FOCAL,
         "input_size": input_size,
         "min_disparity": MIN_DISPARITY,

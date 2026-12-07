@@ -7,7 +7,8 @@ Example::
     uv run python scripts/run_eval.py --finetuned zip_01=results/ft/zip_01.pt --models zipdepth,zip_01
 
 The validation sessions must not be used for training. Our iPhone test recordings are never used here:
-only recordings with ``split = train`` in the manifest are loaded.
+only recordings with ``split = train`` in the manifest are loaded; the end of each one is used for
+validation (``--iphone-val-fraction``).
 """
 
 import argparse
@@ -23,6 +24,27 @@ from blindspot.train.finetune import fine_tune  # noqa: E402
 def _all_sessions(root: Path) -> list[str]:
     """Lists the downloaded session folders (those with a ``description.json``) below ``root``."""
     return sorted(p.name for p in root.iterdir() if (p / "description.json").is_file())
+
+
+def split_recordings(samples: list, val_fraction: float) -> tuple[list, list]:
+    """Splits every recording in time: the first part trains, the last ``val_fraction`` validates.
+
+    Args:
+        samples: Frames in recording order with the tag ``recording``.
+        val_fraction: Share of each recording at its end, in [0, 1).
+
+    Returns:
+        (train frames, validation frames).
+    """
+    by_recording: dict[str, list] = {}
+    for s in samples:
+        by_recording.setdefault(s.tags["recording"], []).append(s)
+    train, val = [], []
+    for frames in by_recording.values():
+        cut = len(frames) - int(round(len(frames) * val_fraction))
+        train += frames[:cut]
+        val += frames[cut:]
+    return train, val
 
 
 def main() -> None:
@@ -50,6 +72,16 @@ def main() -> None:
         "--iphone-root", type=Path, help="our recordings; only the manifest split 'train' is used"
     )
     ap.add_argument("--iphone-stride", type=int, default=10)
+    ap.add_argument(
+        "--iphone-val-fraction",
+        type=float,
+        default=0.2,
+        help="last part of every training recording that is used for validation instead",
+    )
+    ap.add_argument("--iphone-share", type=float, help="share of our recordings in each batch")
+    ap.add_argument("--cosine", action="store_true", help="cosine learning rate decay")
+    ap.add_argument("--near-weight", type=float, default=1.0, help="loss weight of pixels below 2 m")
+    ap.add_argument("--grad-weight", type=float, default=0.0, help="weight of the gradient loss")
     ap.add_argument("--steps", type=int, default=2000)
     ap.add_argument("--batch-size", type=int, default=8)
     ap.add_argument("--lr", type=float, default=1e-5, help="encoder learning rate (decoder: 10x)")
@@ -62,14 +94,17 @@ def main() -> None:
     train = load_sanpo(args.sanpo_root, sanpo.read_session_ids(args.train_split))
     for root in args.extra_train_root:
         train += load_sanpo(root, sessions=_all_sessions(root))
+    own_val = []
     if args.iphone_root:
         recordings, skipped = load_iphone(args.iphone_root, split="train", stride=args.iphone_stride)
-        train += recordings
+        own_train, own_val = split_recordings(recordings, args.iphone_val_fraction)
+        train += own_train
         if skipped:
             print(f"Skipped recordings: {skipped}")
     val = load_sanpo(args.sanpo_root, sanpo.read_session_ids(args.val_split))
     for root in args.extra_val_root:
         val += load_sanpo(root, sessions=_all_sessions(root))
+    val += own_val
     fine_tune(
         train,
         val,
@@ -81,6 +116,10 @@ def main() -> None:
         eval_every=args.eval_every,
         device=args.device,
         seed=args.seed,
+        cosine=args.cosine,
+        iphone_share=args.iphone_share,
+        near_weight=args.near_weight,
+        grad_weight=args.grad_weight,
     )
     print(f"Saved the best checkpoint to {args.out}")
 

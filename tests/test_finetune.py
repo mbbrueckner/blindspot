@@ -2,6 +2,7 @@
 
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -9,7 +10,7 @@ import pytest
 from blindspot.core import Intrinsics
 from blindspot.models import registry
 from blindspot.models.zipdepth import focal_ratio
-from blindspot.train.finetune import augment, fit_scale_shift
+from blindspot.train.finetune import augment, fit_scale_shift, sample_weights
 
 
 def test_focal_ratio_scales_depth_with_the_focal_length_at_network_resolution():
@@ -61,6 +62,38 @@ def test_depth_loss_ignores_invalid_pixels_and_is_zero_for_a_perfect_prediction(
     assert depth_loss(pred2, gt).item() == pytest.approx(depth_loss(pred, gt).item())
     empty = torch.full((2, 2), float("nan"))
     assert depth_loss(torch.ones(2, 2, requires_grad=True), empty).item() == 0.0
+
+
+def test_depth_loss_near_weight_and_gradient_term():
+    torch = pytest.importorskip("torch")
+    from blindspot.train.finetune import depth_loss
+
+    gt = torch.full((8, 8), 5.0)
+    gt[:, :4] = 1.0
+    near_wrong, far_wrong = gt.clone(), gt.clone()
+    near_wrong[:, :4] *= 1.5
+    far_wrong[:, 4:] *= 1.5
+    assert depth_loss(near_wrong, gt, near_weight=3.0) > depth_loss(far_wrong, gt, near_weight=3.0)
+    # a constant factor has no edges, so the gradient term adds nothing
+    assert depth_loss(gt * 2, gt, grad_weight=1.0).item() == pytest.approx(depth_loss(gt * 2, gt).item())
+    assert depth_loss(near_wrong, gt, grad_weight=1.0) > depth_loss(near_wrong, gt)
+
+
+def test_recordings_are_split_in_time_and_own_frames_get_their_share():
+    spec = importlib.util.spec_from_file_location(
+        "finetune_script", Path(__file__).parent.parent / "scripts" / "finetune.py"
+    )
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    frames = [
+        SimpleNamespace(tags={"dataset": "iphone", "recording": r}, i=i) for r in "ab" for i in range(10)
+    ]
+    train, val = script.split_recordings(frames, 0.2)
+    assert [f.i for f in val] == [8, 9, 8, 9] and len(train) == 16
+    mixed = train + [SimpleNamespace(tags={"dataset": "sanpo"})] * 84
+    probs = sample_weights(mixed, 0.5)
+    assert probs[:16].sum() == pytest.approx(0.5) and probs.sum() == pytest.approx(1.0)
+    assert sample_weights(mixed, None) is None
 
 
 def test_register_checkpoint(tmp_path: Path):
