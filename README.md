@@ -48,6 +48,7 @@ scripts/             thin command line entry points
   setup_model_envs.sh  creates the separate environments for UniDepth and DA3
   make_splits.py       session-level SANPO splits into planning/splits/
   make_annotations.py  obstacle annotation JSON from SANPO masks into planning/annotations/
+  download_iphone.py   our recordings from the private Hugging Face dataset into data/iPhone/
   download_sanpo.py, calibrate.py
 tests/               pytest with synthetic data and dummy models (no torch, no network, no weights)
 ```
@@ -66,6 +67,7 @@ needs numpy, OpenCV and Pillow; everything else is an extra:
 | `models` | torch, torchvision, timm and mmengine (Metric3D) |
 | `github` | ZipDepth from GitHub (pinned commit) |
 | `viz` | matplotlib for the figures |
+| `hub` | huggingface-hub to download our recordings |
 | `video` | PyAV, fallback decoder if OpenCV cannot read the HEVC videos |
 
 **Linux PC with NVIDIA GPU** (final numbers):
@@ -91,8 +93,23 @@ UniDepthV2 and Depth Anything 3 Metric need their own environments (conflicting 
 
 ## Own recordings (WP 1.3)
 
-Stray Scanner exports go to `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`, `confidence/`,
-`odometry.csv`, `camera_matrix.csv`). Every folder is named
+The recordings live in the private Hugging Face dataset
+[`blindspot-fsu/iPhone-data`](https://huggingface.co/datasets/blindspot-fsu/iPhone-data). Log in once with an
+account in the `blindspot-fsu` organization and download them to `data/iPhone/`:
+
+```bash
+uv run --extra hub hf auth login                                   # once, token with read access
+uv run --extra hub python scripts/download_iphone.py               # all recordings, pinned revision
+uv run --extra hub python scripts/download_iphone.py --split test  # only one split (needs the manifest)
+```
+
+The script downloads the revision pinned in `HF_REVISION` (`src/blindspot/data/recordings.py`), so every
+evaluation sees the same data; `--revision main` gets the newest state. New recordings are uploaded with
+`hf upload blindspot-fsu/iPhone-data data/iPhone . --repo-type dataset`; afterwards the new commit is pinned
+in `HF_REVISION`.
+
+Every recording is a Stray Scanner export in `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`,
+`confidence/`, `odometry.csv`, `camera_matrix.csv`, `imu.csv`). Every folder is named
 
 ```
 <env>_<scene>_<light>_<obstacles>_<nn>        e.g. out_sidewalk_day_bollard-bike_01
@@ -107,7 +124,8 @@ Stray Scanner exports go to `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`, `co
 | `nn` | two digits, `01`, `02`, ... |
 
 The parts become tags of every frame; the evaluation groups metrics by them. Folders with other names
-are skipped and listed in the log. An optional manifest `data/iPhone/recordings.csv` adds more:
+are skipped and listed in the log. The manifest `recordings.csv` in the dataset root (optional, downloaded to
+`data/iPhone/recordings.csv`) adds more:
 
 ```
 recording,split,camera_height_m,weather,original_name,notes
