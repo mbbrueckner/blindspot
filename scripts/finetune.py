@@ -80,12 +80,19 @@ def main() -> None:
     )
     ap.add_argument("--iphone-share", type=float, help="share of our recordings in each batch")
     ap.add_argument("--cosine", action="store_true", help="cosine learning rate decay")
+    ap.add_argument("--warmup", type=int, default=0, help="steps of linear learning rate warm-up")
+    ap.add_argument(
+        "--grad-synthetic-only",
+        action="store_true",
+        help="gradient loss only on frames from a folder with 'synthetic' in its name",
+    )
     ap.add_argument("--near-weight", type=float, default=1.0, help="loss weight of pixels below 2 m")
     ap.add_argument("--grad-weight", type=float, default=0.0, help="weight of the gradient loss")
     ap.add_argument(
         "--upstream",
         action="store_true",
-        help="train with the original ZipDepth trainer and recipe (needs `uv run --with albumentations --with PyTurboJPEG`); "
+        help="train with the original ZipDepth trainer and recipe "
+        "(needs `uv run --with albumentations --with PyTurboJPEG`); "
         "uses --steps, --batch-size, --lr (peak) and --seed",
     )
     ap.add_argument("--steps", type=int, default=2000)
@@ -99,7 +106,10 @@ def main() -> None:
 
     train = load_sanpo(args.sanpo_root, sanpo.read_session_ids(args.train_split))
     for root in args.extra_train_root:
-        train += load_sanpo(root, sessions=_all_sessions(root))
+        extra = load_sanpo(root, sessions=_all_sessions(root))
+        for s in extra:
+            s.tags["synthetic"] = "synthetic" in root.name
+        train += extra
     own_val = []
     if args.iphone_root:
         recordings, skipped = load_iphone(args.iphone_root, split="train", stride=args.iphone_stride)
@@ -134,6 +144,8 @@ def main() -> None:
         iphone_share=args.iphone_share,
         near_weight=args.near_weight,
         grad_weight=args.grad_weight,
+        warmup=args.warmup,
+        grad_synthetic_only=args.grad_synthetic_only,
     )
     print(f"Saved the best checkpoint to {args.out}")
 

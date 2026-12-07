@@ -10,7 +10,7 @@ import pytest
 from blindspot.core import Intrinsics
 from blindspot.models import registry
 from blindspot.models.zipdepth import focal_ratio
-from blindspot.train.finetune import augment, fit_scale_shift, sample_weights
+from blindspot.train.finetune import augment, fit_scale_shift, lr_factor, sample_weights
 
 
 def test_focal_ratio_scales_depth_with_the_focal_length_at_network_resolution():
@@ -104,6 +104,13 @@ def test_canonical_target_marks_invalid_pixels_and_removes_the_focal_length():
     target = canonical_target(sample, 384)
     assert target[0, 0] == pytest.approx(1.0)  # focal ratio 2
     assert target[0, 1] == target[1, 0] == target[1, 1] == 0.0
+
+
+def test_lr_factor_warms_up_then_stays_or_decays():
+    assert [lr_factor(i, 10, 4, False) for i in (0, 3, 9)] == [0.25, 1.0, 1.0]
+    assert lr_factor(4, 10, 4, True) == pytest.approx(1.0)
+    assert lr_factor(7, 10, 4, True) == pytest.approx(0.5)
+    assert lr_factor(0, 10, 0, True) == pytest.approx(1.0)
 
 
 def test_register_checkpoint(tmp_path: Path):

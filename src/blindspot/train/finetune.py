@@ -15,6 +15,7 @@ Shortcuts: batch norm statistics stay frozen (one frame per forward pass), fp32 
 """
 
 import json
+import math
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -212,6 +213,25 @@ def sample_weights(train: Sequence[Sample], iphone_share: float | None) -> np.nd
     return np.where(own, iphone_share / own.sum(), (1 - iphone_share) / (~own).sum())
 
 
+def lr_factor(step: int, steps: int, warmup: int, cosine: bool) -> float:
+    """Computes the learning rate factor of a step: linear warm-up, then constant or cosine decay to 0.
+
+    Args:
+        step: Step counted from 0.
+        steps: Total number of steps.
+        warmup: Steps of the warm-up.
+        cosine: Decay with a cosine after the warm-up.
+
+    Returns:
+        Factor in [0, 1] on the base learning rate.
+    """
+    if step < warmup:
+        return (step + 1) / warmup
+    if not cosine:
+        return 1.0
+    return 0.5 * (1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup)))
+
+
 def fine_tune(
     train: Sequence[Sample],
     val: Sequence[Sample],
@@ -230,6 +250,8 @@ def fine_tune(
     iphone_share: float | None = None,
     near_weight: float = 1.0,
     grad_weight: float = 0.0,
+    warmup: int = 0,
+    grad_synthetic_only: bool = False,
 ) -> dict:
     """Fine-tunes ZipDepth and saves the checkpoint with the best validation AbsRel.
 
@@ -251,6 +273,9 @@ def fine_tune(
         iphone_share: Share of our recordings in each batch, ``None`` samples uniformly.
         near_weight: See :func:`depth_loss`.
         grad_weight: See :func:`depth_loss`.
+        warmup: Steps of linear learning rate warm-up.
+        grad_synthetic_only: Apply the gradient term only to frames tagged ``synthetic``, whose depth is
+            dense and exact; sparse LiDAR and stereo depth have noisy edges.
 
     Returns:
         Dict with the configuration, the initial scale, the validation history and the best step.
@@ -281,7 +306,7 @@ def fine_tune(
     if not freeze_encoder:
         groups.append({"params": model.encoder.parameters(), "lr": lr})
     opt = torch.optim.AdamW(groups)
-    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps) if cosine else None
+    schedule = torch.optim.lr_scheduler.LambdaLR(opt, lambda i: lr_factor(i, steps, warmup, cosine))
     probs = sample_weights(train, iphone_share)
 
     out_path = Path(out_path)
@@ -302,14 +327,14 @@ def fine_tune(
             ratio = focal_ratio(s.intrinsics, s.depth.shape, input_size, CANONICAL_FOCAL)
             pred = metric_depth(d, scale, shift, ratio)
             target = torch.from_numpy(gt).to(device)
-            loss = depth_loss(pred, target, near_weight=near_weight, grad_weight=grad_weight) / n
+            edges = grad_weight if not grad_synthetic_only or s.tags.get("synthetic") else 0.0
+            loss = depth_loss(pred, target, near_weight=near_weight, grad_weight=edges) / n
             loss.backward()
             loss_sum += loss.item()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step()
         opt.zero_grad()
-        if schedule:
-            schedule.step()
+        schedule.step()
         if step % eval_every == 0 or step == steps:
             m = evaluate_by_dataset(model, val, *score)
             mean = float(np.mean([g["abs_rel"] for g in m.values()])) if m else float("nan")
@@ -337,6 +362,8 @@ def fine_tune(
         "iphone_share": iphone_share,
         "near_weight": near_weight,
         "grad_weight": grad_weight,
+        "warmup": warmup,
+        "grad_synthetic_only": grad_synthetic_only,
         "canonical_focal": CANONICAL_FOCAL,
         "input_size": input_size,
         "min_disparity": MIN_DISPARITY,
