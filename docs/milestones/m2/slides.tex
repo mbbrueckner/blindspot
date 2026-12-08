@@ -1,0 +1,155 @@
+%!TeX TS-program=arara
+% arara: lualatex
+% arara: lualatex
+\PassOptionsToPackage{pdfencoding=auto}{hyperref}
+\documentclass[aspectratio=169]{beamer}
+
+\usepackage[ngerman]{babel}
+% theme and logos are shared by all milestones; compile from this folder
+\makeatletter\def\input@path{{../../theme/}}\makeatother
+\graphicspath{{../../theme/}}
+\usetheme{FSU}
+\beamertemplatenavigationsymbolsempty
+\usetikzlibrary{positioning,calc,arrows.meta,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\title[Blind Spot]{Blind Spot}
+\subtitle[Stand M2]{Hinderniswarner für Blinde: Stand zu Meilenstein M2}
+\author[Köllmann \& Brückner]{Yannik Köllmann \& Mika Brückner}
+\institute[Intelligente Systeme]{Anwendungspraktikum 3D-Rechnersehen, WiSe 2026/27}
+\date{9.\,Dezember 2026}
+
+\newcommand{\tile}[3]{% Farbe, Titel, Text
+  \begin{tcolorbox}[enhanced,frame hidden,sharp corners=all,colback=#1!12,
+      coltext=cdhausfarbe,left=.2cm,right=.2cm,top=.15cm,bottom=.15cm,
+      borderline west={1.2mm}{0pt}{#1}]
+    {\bfseries #2}\par\smallskip #3
+  \end{tcolorbox}}
+
+% grouped delta_1 bars, shared by both charts
+\pgfplotsset{dbar/.style={ybar,ymin=0,ymax=1.08,ylabel={$\delta_1$ (höher ist besser)},
+  xtick=data,x tick label style={font=\scriptsize,align=center},tick label style={font=\scriptsize},
+  label style={font=\scriptsize},ytick={0,0.2,0.4,0.6,0.8,1},axis lines*=left,ymajorgrids,
+  nodes near coords,every node near coord/.append style={font=\tiny,/pgf/number format/fixed,
+  /pgf/number format/fixed zerofill,/pgf/number format/precision=2,/pgf/number format/use comma},
+  y tick label style={/pgf/number format/use comma},
+  legend style={at={(0.5,1.02)},anchor=south,legend columns=-1,draw=none,font=\scriptsize},
+  area legend,enlarge x limits=0.18}}
+
+\begin{document}
+
+\begin{frame}[plain,noframenumbering]
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------- Erkenntnis 1
+\section{Erkenntnis: Bodenskalierung}
+\begin{sframe}
+  \begin{minipage}[c]{.62\textwidth}
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[dbar,width=\textwidth,height=5.9cm,bar width=7pt,
+          symbolic x coords={da3,m3d,uni,zip},xtick={da3,m3d,uni,zip},
+          xticklabels={DA3 Metric L\\(Referenz),Metric3D S,UniDepthV2 S,ZipDepth\\(relativ)}]
+        \addplot[fill=cdhausfarbe!35,draw=none] coordinates {(da3,0.86) (m3d,0.54) (uni,0.51)};
+        \addplot[fill=cdbiowiss,draw=none] coordinates {(da3,0.80) (m3d,0.69) (uni,0.66) (zip,0.51)};
+        \addplot[fill=cdwiwiss,draw=none] coordinates {(da3,0.93) (m3d,0.90) (uni,0.90) (zip,0.74)};
+        \legend{ohne Hilfe,Boden,Orakel}
+      \end{axis}
+    \end{tikzpicture}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.35\textwidth}
+    \footnotesize
+    \begin{itemize}\setlength\itemsep{4pt}
+      \item Boden plus Kamerahöhe liefert Meter, \textbf{ohne Ground Truth}.
+      \item Hilft Metric3D S und UniDepthV2 S, das Referenzmodell wird schlechter.
+      \item Scheitert drinnen, wenn Tische oder Stufen den Boden verdecken.
+      \item Von 14 Modellen bleiben 3 Kandidaten und die Referenz.
+      \end{itemize}
+    {\scriptsize Eigene Aufnahmen, 483 Bilder, bis 10\,m. Orakel: Skalenfaktor aus der LiDAR-Tiefe.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Audio und Echtzeit
+\section{Stereo-Ton und Echtzeit}
+\begin{sframe}
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdbiowiss}{Stereo-Ton (WP 3.2): fertig}{\small Der nächste Alarm piept links, Mitte oder rechts, je näher, desto schneller.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdmedizin}{Echtzeit-Schleife (WP 3.3): fehlt}{\small Die Teile laufen nur einzeln, die Gesamtlatenz ist ungemessen.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Erkenntnis 2
+\section{Erkenntnis: Fine-Tuning}
+\begin{sframe}
+  \begin{minipage}[c]{.62\textwidth}
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[dbar,width=\textwidth,height=5.9cm,bar width=11pt,
+          symbolic x coords={pre,ft,m3d},
+          xticklabels={ZipDepth\\+ Boden,ZipDepth\\fine-getunt,Metric3D S\\untrainiert}]
+        \addplot[fill=cdhausfarbe!35,draw=none] coordinates {(pre,0.39) (ft,0.70) (m3d,0.81)};
+        \addplot[fill=cdbiowiss,draw=none] coordinates {(pre,0.51) (ft,0.52) (m3d,0.53)};
+        \legend{Trainingswohnung,14 fremde Aufnahmen}
+      \end{axis}
+    \end{tikzpicture}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.35\textwidth}
+    \footnotesize
+    \begin{itemize}\setlength\itemsep{4pt}
+      \item ZipDepth soll direkt Meter ausgeben (früher begonnen als geplant).
+      \item Großer Gewinn in der Trainingswohnung, an \textbf{neuen Orten} noch keiner.
+      \item Unter 1\,m trotzdem viel besser: $0{,}44$ statt $0{,}15$.
+      \item Nächster Hebel: \textbf{mehr Orte}, nicht das Trainingsrezept.
+      \end{itemize}
+    {\scriptsize Ohne Korrektur zur Laufzeit, außer \glqq + Boden\grqq. Metric3D S mit Boden: $0{,}69$ auf den Testaufnahmen, aber viel langsamer.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Weitere Erkenntnisse
+\section{Weitere neue Erkenntnisse}
+\begin{sframe}
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdmedizin}{Ohne Schwerkraft geht es nicht}{\small Die Brustkamera schaut nach unten: Ohne Neigungssensor versagen relative Modelle.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdwiwiss}{Nur vergleichen, was das Gerät kann}{\small Kein Abgleich mehr mit der Referenztiefe, Testdaten zuletzt.}
+  \end{minipage}
+  \vspace{.2cm}
+
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdsozialwiss}{Daten vor Rezept}{\small Eigene Aufnahmen helfen mehr als jede Trainingseinstellung.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdbiowiss}{Im Rückblick}{\small Erst die Live-Schleife, dann das Fine-Tuning. Gemeinsame Daten (Hugging Face) früher einrichten.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Ausblick
+\section{Zeitplan und nächste Schritte}
+\begin{sframe}
+  \tile{cdwiwiss}{Der Zeitplan verschiebt sich}{\small M2 ist nur teilweise erreicht: Die Echtzeit-Schleife kommt erst nach M2, auch weil die Datenablage viel Zeit gekostet hat.}
+  \vspace{.3cm}
+
+  \textbf{Bis M3 (06.01.2027)}
+  \begin{itemize}\setlength\itemsep{2pt}
+    \item Echtzeit-Schleife bauen und Latenz messen
+    \item An mehr Orten Trainingsdaten aufnehmen
+    \item Fine-Tuning abschließen und Modell wählen
+  \end{itemize}
+\end{sframe}
+
+\begin{standoutframe}
+  Fragen?
+\end{standoutframe}
+
+\end{document}

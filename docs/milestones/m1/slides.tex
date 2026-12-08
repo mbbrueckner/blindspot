@@ -5,6 +5,9 @@
 \documentclass[aspectratio=169]{beamer}
 
 \usepackage[ngerman]{babel}
+% theme and logos are shared by all milestones; compile from this folder
+\makeatletter\def\input@path{{../../theme/}}\makeatother
+\graphicspath{{../../theme/}}
 \usetheme{FSU}
 \beamertemplatenavigationsymbolsempty
 \usetikzlibrary{positioning,calc,arrows.meta,shapes.geometric}
@@ -89,7 +92,7 @@
 \begin{sframe}
   \begin{minipage}[c]{.5\textwidth}
     \centering
-    \includegraphics[height=6.1cm]{img/iphone_raw_vs_scaled.pdf}
+    \includegraphics[height=6.1cm]{results/figures/iphone_raw_vs_scaled.pdf}
   \end{minipage}\hfill
   \begin{minipage}[c]{.47\textwidth}
     \begin{itemize}\setlength\itemsep{4pt}
@@ -106,7 +109,7 @@
 \begin{sframe}
   \begin{minipage}[c]{.64\textwidth}
     \centering
-    \includegraphics[width=\textwidth]{img/iphone_accuracy_vs_latency.pdf}
+    \includegraphics[width=\textwidth]{results/figures/iphone_accuracy_vs_latency.pdf}
   \end{minipage}\hfill
   \begin{minipage}[c]{.34\textwidth}
     \footnotesize
