@@ -126,7 +126,7 @@ def fine_tune_upstream(
     scale, shift = _initial_scale(model, [train[i] for i in init], input_size, "cuda")
 
     data = _Frames(train, input_size, get_train_transforms(input_size, input_size))
-    # one "epoch" holds all steps, so the trainer saves its own checkpoints only once
+    # one "epoch" holds all steps, so the trainer writes its own checkpoints only at the end
     sampler = RandomSampler(data, replacement=True, num_samples=steps * batch_size)
     loader = DataLoader(data, batch_size=batch_size, sampler=sampler, num_workers=8, drop_last=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=0.05)
@@ -138,7 +138,8 @@ def fine_tune_upstream(
 
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    trainer.train(num_epochs=1, save_dir=str(out_path.with_suffix("")))
+    # a folder of its own: it must not collide with out_path, also without a file extension
+    trainer.train(num_epochs=1, save_dir=str(out_path.with_name(f"{out_path.stem}_trainer")))
 
     model.eval()
     metrics = evaluate_by_dataset(model, val, scale, shift, input_size, "cuda")

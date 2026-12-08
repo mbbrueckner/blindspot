@@ -1,6 +1,7 @@
 """ZipDepth (ECCV 2026, lightweight, relative disparity), from the official GitHub repository."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -8,13 +9,16 @@ from blindspot.core import Intrinsics
 from blindspot.models.base import DepthModel, ModelInfo, disparity_to_pseudo_depth
 from blindspot.models.registry import weights_dir
 
+if TYPE_CHECKING:
+    import torch
+
 MIN_DISPARITY = 0.01  # 1/m, in the canonical camera of fine-tuned checkpoints
 CANONICAL_FOCAL = 400.0  # pixels at network resolution, see focal_ratio
 COMMIT = "91f3fd21e131641f51e8d35736d1958350180e3a"
 CHECKPOINT_URL = f"https://github.com/fabiotosi92/ZipDepth/raw/{COMMIT}/checkpoints/zipdepth_base.pth"
 
 
-def network_input(rgb: np.ndarray, input_size: int, device: str):
+def network_input(rgb: np.ndarray, input_size: int, device: str) -> "torch.Tensor":
     """Resizes an image to the network input of ``zipdepth.inference.predictor``.
 
     Args:
@@ -50,10 +54,19 @@ def focal_ratio(intrinsics: Intrinsics, hw: tuple[int, int], input_size: int, ca
     return intrinsics.fx * input_size / min(hw) / canonical
 
 
-def metric_depth(disparity, scale: float, shift: float, ratio: float):
-    """Converts the output of a fine-tuned checkpoint (``torch.Tensor``) to depth in meters.
+def metric_depth(disparity: "torch.Tensor", scale: float, shift: float, ratio: float) -> "torch.Tensor":
+    """Converts the output of a fine-tuned checkpoint to depth in meters.
 
     The network predicts for a canonical camera; ``ratio`` (see :func:`focal_ratio`) rescales to ours.
+
+    Args:
+        disparity: Network output, any shape.
+        scale: Factor from network output to inverse depth in the canonical camera (1/m).
+        shift: Offset of that inverse depth (1/m).
+        ratio: Factor from canonical depth to depth of this camera.
+
+    Returns:
+        Depth in meters, same shape.
     """
     return ratio / (scale * disparity + shift).clamp(min=MIN_DISPARITY)
 

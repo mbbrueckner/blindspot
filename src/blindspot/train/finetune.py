@@ -19,7 +19,7 @@ import math
 import time
 from dataclasses import replace
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import TYPE_CHECKING, Callable, Sequence
 
 import cv2
 import numpy as np
@@ -34,6 +34,10 @@ from blindspot.models.zipdepth import (
     metric_depth,
     network_input,
 )
+
+if TYPE_CHECKING:
+    import torch
+    from torch import nn
 
 MAX_DEPTH = 10.0  # meters; reference pixels beyond this are ignored in loss and validation
 NEAR_DEPTH = 2.0  # meters; the range that matters for warnings
@@ -57,7 +61,13 @@ def augment(rgb: np.ndarray, depth: np.ndarray, rng: np.random.Generator) -> tup
     return np.ascontiguousarray(out), np.ascontiguousarray(depth)
 
 
-def depth_loss(pred, gt, max_depth: float = MAX_DEPTH, near_weight: float = 1.0, grad_weight: float = 0.0):
+def depth_loss(
+    pred: "torch.Tensor",
+    gt: "torch.Tensor",
+    max_depth: float = MAX_DEPTH,
+    near_weight: float = 1.0,
+    grad_weight: float = 0.0,
+) -> "torch.Tensor":
     """Computes AbsRel plus the mean absolute log error over the valid reference pixels.
 
     AbsRel pushes the absolute scale, the log term keeps near and far pixels balanced.
@@ -133,7 +143,7 @@ def _initial_scale(model, samples: Sequence[Sample], input_size: int, device: st
 
 
 def evaluate(
-    model,
+    model: "nn.Module",
     samples: Sequence[Sample],
     scale: float,
     shift: float,
@@ -170,7 +180,7 @@ def evaluate(
     }
 
 
-def evaluate_by_dataset(model, samples: Sequence[Sample], *score) -> dict:
+def evaluate_by_dataset(model: "nn.Module", samples: Sequence[Sample], *score) -> dict:
     """Scores samples per ``dataset`` tag, over all depths and up to ``NEAR_DEPTH``.
 
     Args:
@@ -282,6 +292,7 @@ def fine_tune(
 
     Raises:
         ValueError: If there are no training frames.
+        RuntimeError: If the validation never gave a finite score (diverged), so no checkpoint was written.
     """
     import torch
 
@@ -377,4 +388,8 @@ def fine_tune(
         "history": history,
     }
     out_path.with_suffix(".json").write_text(json.dumps(result, indent=2))
+    if not best_step:
+        raise RuntimeError(
+            f"Validation never gave a finite score, {out_path} was not written (see the .json)"
+        )
     return result
