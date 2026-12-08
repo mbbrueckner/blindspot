@@ -1,0 +1,117 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\setlist{itemsep=0.1em, topsep=0.2em}
+\setlength{\parskip}{0.25em}
+\setlength{\parindent}{0pt}
+
+\title{\vspace{-1.5em}Blind Spot: Milestone M2\\[0.2em]
+  \large Real-time operation with audio feedback, ground scaling integrated}
+\author{Mika Brückner, Yannik Köllmann\\[0.2em]
+  \small Anwendungspraktikum 3D-Rechnersehen / Projekt \glqq Intelligente Systeme\grqq}
+\date{9 December 2026}
+
+\begin{document}
+\maketitle
+\vspace{-1.5em}
+
+\section*{Project status}
+
+\textbf{Ground scaling (WP 2.2).} The depth of any model is corrected per frame without
+ground truth: a RANSAC plane is fitted to the lower image, and the known camera height (1.30\,m) gives the
+scale. Metric models get one scale factor; relative models get disparity scale and shift from the ground
+pixels and the gravity direction. If no ground is found, metric models keep their raw output and relative
+models reuse the last valid fit of the recording. The fit takes about 5\,ms per frame and uses only the
+intrinsics, the camera height and the gravity vector (ARKit on the iPhone, \texttt{camera\_poses.csv} on
+SANPO). Ground scaling is a variant in the evaluation framework, so every model is reported raw, with ground
+scaling and with the oracle scale factor of M1. After comparing all 14 models we keep three candidates for the
+phone and one reference (Table~\ref{tab:ground}); the other wrappers and their dependencies are removed. The
+SANPO test split now has 20 sessions with masks (200 frames, 3049 obstacles, 226 in the walking path).
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{@{}lrrcccc@{}}
+\toprule
+& & & \multicolumn{3}{c}{own recordings (483 frames)} & SANPO (200) \\
+\cmidrule(lr){4-6}\cmidrule(lr){7-7}
+model & params & latency & raw & ground & ground, 0--2\,m & ground \\
+\midrule
+DA3 Metric L (reference, teacher) & 334\,M & 25\,ms & 0.86 & 0.80 & 0.75 & 0.83 \\
+Metric3D v2 S                     &  38\,M & 59\,ms & 0.54 & 0.69 & 0.61 & 0.83 \\
+UniDepthV2 S                      &  34\,M & 15\,ms & 0.51 & 0.66 & 0.58 & 0.34 \\
+ZipDepth (relative)               &   6\,M &  4\,ms & --   & 0.51 & 0.35 & 0.55 \\
+\bottomrule
+\end{tabular}
+\caption{$\delta_1$ (share of pixels within 25\,\% of the reference depth, up to 10\,m) without help (raw) and
+with ground scaling; latency on an RTX~5070~Ti. With the oracle scale factor of M1 the same models reach
+0.93, 0.90, 0.90 and 0.74 on our recordings.}
+\label{tab:ground}
+\end{table}
+
+\textbf{Stereo audio (WP 3.2).} Alerts of the walking corridor (WP 3.1) are now played as beeps. Only the nearest alert plays: left and right alerts on one ear, center on both (constant-power
+panning), and the interval between beeps shrinks from 1.0\,s at 5\,m to 0.12\,s at 0.5\,m. A synthesizer
+renders the stream block by block, so the same code is used for live output through the sound card and for
+offline rendering. A demo script puts the beeps on the video of one of our recordings, with alerts computed
+from the LiDAR depth instead of a model.
+
+\textbf{Real-time loop (WP 3.3).} Camera stream, depth model, ground scaling, alert logic and audio
+do not run together in one live loop yet, and the end-to-end latency is not measured. The parts exist
+separately; the loop is the next task after M2.
+
+\textbf{Fine-tuning (WP 2.3).} This work package is planned for M3; we started it early. We train ZipDepth (6\,M
+parameters, 4\,ms) to predict meters directly, on 25 real and 1037 synthetic SANPO frames and 529 frames of two
+new LiDAR training recordings. The network predicts for a fixed virtual focal length and the result is rescaled
+with the real one, so cameras with different fields of view can be mixed. On a held-out iPhone recording the
+fine-tuned model reaches $\delta_1 = 0.69$--$0.74$ over three seeds without any correction at run time
+(pretrained with ground scaling: 0.39; same training without own recordings: 0.30), at unchanged latency. The
+untrained Metric3D~v2~S reaches 0.81 on this recording, at 15 times the latency. About 18 further runs
+(learning rate, schedules, loss terms, frame weighting, the authors' own training code) changed the result by
+no more than another random seed did. No model is chosen yet and the pull request stays open.
+
+\textbf{Data (WP 1.3).} From the fine-tuning runs we concluded that we need more and more varied training
+data before changing the training further: all training recordings so far, and the held-out one, come from one
+flat. Until now the recordings lived on one machine each, so the 14 test recordings could not be used where
+the model was trained. We first added a private data repository as a Git submodule with Git LFS, but dropped
+it for Hugging Face: the private dataset \nolinkurl{blindspot-fsu/iPhone-data} holds test and training
+recordings, separated by a manifest, and the private model repository \nolinkurl{blindspot-fsu/blindspot-zipdepth}
+is for the fine-tuned checkpoints. The code pins the dataset revision; one script downloads a split or single recordings,
+another checks and uploads new recordings. Packing the depth maps into one zip per recording cut the dataset
+from 9842 to 73 files and a full download from about 20 minutes to 30 seconds. Setting this up took
+a large part of the last week and is one reason why the real-time loop is missing. The code is covered by 116 tests.
+
+\section*{New insights}
+
+\begin{itemize}[leftmargin=1.2em]
+\item \textbf{Ground scaling.} It raises Metric3D~S
+  from 0.54 to 0.69 and UniDepthV2~S from 0.51 to 0.66, below the oracle (0.90). Where the floor is
+  visible (terrace, door) it comes close to the oracle; indoors it fails when a table or a step fills the lower
+  image, because the chest camera sees the floor only from about 2.6\,m on. It makes the reference
+  model and our fine-tuned model slightly worse (0.86 to 0.80, 0.69 to 0.60).
+\item \textbf{Gravity direction.} With a level camera assumed, relative models fail on SANPO
+  ($\delta_1 \approx 0.1$) although every ground fit counts as valid: the chest camera looks 5 to 23 degrees
+  down. With the measured up vector ZipDepth reaches 0.55. On the phone the motion sensor provides it.
+\item \textbf{Evaluation protocol.} In M1 we often quoted numbers after fitting the
+  prediction to the LiDAR depth of the same image. We now rank models only by raw metric output or with ground
+  scaling, choose checkpoints on validation data and touch test data last.
+\item \textbf{Training data.} Adding 529 frames of two own recordings raised
+  $\delta_1$ on a third from 0.30 to 0.69; no change of the recipe did better than a new seed. We will
+  record in more places before M3.
+\item \textbf{Data storage.} With the recordings on one machine each, we could not evaluate across machines.
+  With the dataset on Hugging Face and a pinned revision, both of us work on the same data; we should have set
+  this up before M1.
+\item \textbf{Git workflow.} A pull request merged into another feature branch showed as
+  merged but never reached \texttt{main}; we only noticed when tagging M1. Pull requests now always target
+  \texttt{main}.
+\item \textbf{In hindsight}, we would have built the live loop before starting the fine-tuning and recorded
+  training data in several places from the start.
+\end{itemize}
+
+\end{document}
