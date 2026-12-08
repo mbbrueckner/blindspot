@@ -93,6 +93,40 @@
   \end{minipage}
 \end{sframe}
 
+% ---------------------------------------------------------------- Bodenskalierung
+\section{Bodenskalierung (WP 2.2)}
+\begin{sframe}
+  \begin{itemize}\setlength\itemsep{4pt}
+    \item Korrigiert die Tiefe \textbf{jedes Modells} pro Bild, \textbf{ohne Ground Truth}: RANSAC-Ebene im unteren Bild, Kamerahöhe 1,30\,m liefert den Maßstab.
+    \item Metrische Modelle: ein Skalenfaktor. Relative Modelle: Skala und Verschiebung der Disparität aus Bodenpixeln und Schwerkraftrichtung.
+    \item Kein Boden gefunden: metrische Modelle behalten die Rohausgabe, relative nutzen den letzten gültigen Fit.
+    \item Braucht nur Intrinsics, Kamerahöhe und Schwerkraft (iPhone: ARKit, SANPO: Kameraposen), ca.\,5\,ms pro Bild.
+    \item Im Auswertungs-Framework eingebaut: jedes Modell \emph{roh}, \emph{mit Boden} und \emph{mit Orakel-Faktor}.
+  \end{itemize}
+\end{sframe}
+
+% ---------------------------------------------------------------- Kandidaten
+\section{Von 14 Modellen zu 3 + Referenz}
+\begin{sframe}
+  \centering\footnotesize\setlength\tabcolsep{5pt}
+  \renewcommand{\arraystretch}{1.35}
+  \begin{tabular}{lrrcccc}
+    \hline
+    & & & \multicolumn{3}{c}{eigene Aufnahmen (483 Bilder)} & SANPO (200) \\
+    Modell & Parameter & Latenz & roh & Boden & Boden, 0--2\,m & Boden \\
+    \hline
+    DA3 Metric L (Referenz, Teacher) & 334\,M & 25\,ms & 0,86 & 0,80 & 0,75 & 0,83 \\
+    Metric3D v2 S & 38\,M & 59\,ms & 0,54 & 0,69 & 0,61 & 0,83 \\
+    UniDepthV2 S & 34\,M & 15\,ms & 0,51 & 0,66 & 0,58 & 0,34 \\
+    ZipDepth (relativ) & 6\,M & 4\,ms & -- & 0,51 & 0,35 & 0,55 \\
+    \hline
+  \end{tabular}
+  \par\vspace{.4cm}
+  \raggedright\footnotesize
+  $\delta_1$: Anteil der Pixel mit höchstens 25\,\% Abweichung, bis 10\,m. Latenz auf RTX 5070 Ti.\par
+  Die übrigen Modelle und ihre Abhängigkeiten sind aus dem Code entfernt. SANPO-Test: 20 Sessions, 200 Bilder, 3049 Hindernisse, davon 226 im Gehweg.
+\end{sframe}
+
 % ---------------------------------------------------------------- Erkenntnis 1
 \section{Erkenntnis: Bodenskalierung}
 \begin{sframe}
@@ -118,6 +152,46 @@
     \end{itemize}
     {\scriptsize Eigene Aufnahmen, 483 Bilder, bis 10\,m. Orakel: Skalenfaktor aus der LiDAR-Tiefe.}
   \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Audio und Echtzeit
+\section{Stereo-Ton und Echtzeit}
+\begin{sframe}
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \textbf{Stereo-Ton (WP 3.2): fertig}
+    \begin{itemize}\setlength\itemsep{3pt}\small
+      \item Nur der nächste Alarm spielt
+      \item Links/rechts auf einem Ohr, Mitte auf beiden (Constant-Power-Panning)
+      \item Pieps-Abstand 1,0\,s bei 5\,m bis 0,12\,s bei 0,5\,m
+      \item Blockweiser Synthesizer: derselbe Code live und offline
+      \item Demo: Töne auf dem Video einer eigenen Aufnahme, Alarme aus der LiDAR-Tiefe, noch nicht aus einem Modell
+    \end{itemize}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \textbf{Echtzeit-Schleife (WP 3.3): fehlt}
+    \begin{itemize}\setlength\itemsep{3pt}\small
+      \item Kamera, Modell, Bodenskalierung, Alarm und Ton laufen noch nicht zusammen
+      \item Ende-zu-Ende-Latenz ungemessen
+      \item Ein Grund: Die Datenablage hat viel von der letzten Woche gekostet
+      \item Nächste Aufgabe nach M2
+    \end{itemize}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Fine-Tuning Aufbau
+\section{Fine-Tuning (WP 2.3)}
+\begin{sframe}
+  \begin{itemize}\setlength\itemsep{4pt}
+    \item Eigentlich für M3 geplant, früher begonnen: ZipDepth soll \textbf{direkt Meter} ausgeben.
+    \item Training: 25 echte und 1037 synthetische SANPO-Bilder, 529 Bilder aus zwei neuen LiDAR-Aufnahmen.
+    \item Feste virtuelle Brennweite, Rückrechnung mit der echten: Kameras mit verschiedenen Bildwinkeln lassen sich mischen.
+    \item Zurückgehaltene Aufnahme (gleiche Wohnung): $\delta_1 = 0{,}69$ bis $0{,}74$ über drei Seeds, bei unveränderter Latenz.
+    \item Metric3D v2 S untrainiert: $0{,}81$ auf derselben Aufnahme, aber 15-fache Latenz.
+    \item Rund 18 weitere Läufe (Lernrate, Schedules, Loss, Gewichtung, Trainingscode der Autoren): \textbf{nicht mehr Effekt als ein anderer Seed}.
+    \item Noch kein Modell gewählt.
+  \end{itemize}
 \end{sframe}
 
 % ---------------------------------------------------------------- Erkenntnis 2
@@ -147,6 +221,19 @@
   \end{minipage}
 \end{sframe}
 
+% ---------------------------------------------------------------- Daten
+\section{Daten (WP 1.3)}
+\begin{sframe}
+  \begin{itemize}\setlength\itemsep{4pt}
+    \item Bisher lag jede Aufnahme nur auf einem Rechner: Die 14 Testaufnahmen fehlten dort, wo trainiert wurde.
+    \item Erster Versuch: privates Git-Submodul mit LFS, verworfen zugunsten von \textbf{Hugging Face}.
+    \item Privates Datenset (Test und Training, per Manifest getrennt) und privates Modell-Repo für die Checkpoints.
+    \item Code pinnt die Datenset-Revision, je ein Skript zum Herunterladen und zum geprüften Hochladen.
+    \item Ein Zip pro Aufnahme: 9842 auf 73 Dateien, Download 30\,s statt 20\,min.
+    \item Erkenntnis: Das hätten wir schon vor M1 einrichten sollen.
+  \end{itemize}
+\end{sframe}
+
 % ---------------------------------------------------------------- Weitere Erkenntnisse
 \section{Weitere neue Erkenntnisse}
 \begin{sframe}
@@ -162,11 +249,11 @@
 
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \tile{cdsozialwiss}{Gemeinsame Daten früh einrichten}{\small Mit Aufnahmen auf nur einem Rechner ließ sich nicht überall testen. Ein Zip pro Aufnahme: Download 30\,s statt 20\,min.}
+    \tile{cdsozialwiss}{Daten vor Rezept}{\small Zwei eigene Aufnahmen heben $\delta_1$ auf einer dritten von $0{,}30$ auf $0{,}69$. Kein anderes Rezept schlug einen neuen Seed.}
   \end{minipage}\hfill
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \tile{cdbiowiss}{\glqq Merged\grqq{} heißt nicht in \texttt{main}}{\small Ein PR in einen anderen Feature-Branch kam nie an. PRs gehen jetzt immer gegen \texttt{main}.}
+    \tile{cdbiowiss}{Im Rückblick}{\small Erst die Live-Schleife bauen, dann fine-tunen, und Trainingsdaten von Anfang an an mehreren Orten aufnehmen.}
   \end{minipage}
 \end{sframe}
 

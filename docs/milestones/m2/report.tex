@@ -111,9 +111,6 @@ a large part of the last week and is one reason why the real-time loop is missin
 \item \textbf{Data storage.} With the recordings on one machine each, we could not evaluate across machines.
   With the dataset on Hugging Face and a pinned revision, both of us work on the same data; we should have set
   this up before M1.
-\item \textbf{Git workflow.} A pull request merged into another feature branch showed as
-  merged but never reached \texttt{main}; we only noticed when tagging M1. Pull requests now always target
-  \texttt{main}.
 \item \textbf{In hindsight}, we would have built the live loop before starting the fine-tuning and recorded
   training data in several places from the start.
 \end{itemize}
