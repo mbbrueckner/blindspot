@@ -43,90 +43,6 @@
   \titlepage
 \end{frame}
 
-% ---------------------------------------------------------------- Projekt
-\section{Das Projekt}
-\begin{sframe}
-  \begin{itemize}
-    \item iPhone-Kamera auf Brusthöhe, \textbf{monokulare Tiefenschätzung}, Warnung als \textbf{Stereo-Ton}.
-    \item Neu seit M1: \textbf{Bodenskalierung} und \textbf{Stereo-Ton} stehen, die Live-Schleife fehlt noch.
-  \end{itemize}
-  \vspace{.3cm}
-  \centering
-  \begin{tikzpicture}[font=\small,
-      pstep/.style={draw=none,text=white,align=center,minimum width=2.55cm,minimum height=1.5cm,
-                   inner sep=4pt,text width=2.35cm},
-      arr/.style={->,thick,cdhausfarbe}]
-    \node[pstep,fill=cdbiowiss] (s1) {Bild\\\scriptsize Brustkamera};
-    \node[pstep,fill=cdbiowiss,right=.3cm of s1] (s2) {Tiefe\\\scriptsize 3 Kandidaten + Referenz};
-    \node[pstep,fill=cdbiowiss,right=.3cm of s2] (s3) {Boden\-skalierung\\\scriptsize WP 2.2};
-    \node[pstep,fill=cdwiwiss,right=.3cm of s3] (s4) {Korridor-Alarm\\\scriptsize WP 3.1, ungemessen};
-    \node[pstep,fill=cdbiowiss,right=.3cm of s4] (s5) {Stereo-Ton\\\scriptsize WP 3.2};
-    \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5}{\draw[arr] (\a) -- (\b);}
-    \node[draw=none,fill=cdbiowiss,minimum size=.25cm] (l1) at (.3,-1.5) {};
-    \node[anchor=west,font=\scriptsize] at (l1.east) {läuft einzeln, offline};
-    \node[draw=none,fill=cdwiwiss,minimum size=.25cm] (l2) at (4.3,-1.5) {};
-    \node[anchor=west,font=\scriptsize] at (l2.east) {gebaut, noch nicht gemessen};
-    \node[anchor=west,font=\scriptsize] at (-1,-2.1) {Offen: alles zusammen in einer \textbf{Echtzeit-Schleife (WP 3.3)}, Latenz Ende-zu-Ende ungemessen.};
-  \end{tikzpicture}
-\end{sframe}
-
-% ---------------------------------------------------------------- Stand
-\section{Stand des Projekts}
-\begin{sframe}
-  \begin{minipage}[t]{.48\textwidth}
-    \vspace{0pt}
-    \tile{cdhausfarbe}{Bodenskalierung (WP 2.2)}{\small Ebene im unteren Bild plus Kamerahöhe 1,30\,m ergibt Meter, ohne Ground Truth, ca.\,5\,ms pro Bild.}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{.48\textwidth}
-    \vspace{0pt}
-    \tile{cdwiwiss}{Stereo-Ton (WP 3.2)}{\small Nächster Alarm als Piepton links/Mitte/rechts, je näher, desto schneller (1,0\,s bei 5\,m, 0,12\,s bei 0,5\,m).}
-  \end{minipage}
-  \vspace{.2cm}
-
-  \begin{minipage}[t]{.48\textwidth}
-    \vspace{0pt}
-    \tile{cdphysik}{Fine-Tuning (WP 2.3, früher als geplant)}{\small ZipDepth (6\,M Parameter, 4\,ms) lernt, direkt Meter auszugeben. Noch kein Modell gewählt.}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{.48\textwidth}
-    \vspace{0pt}
-    \tile{cdsozialwiss}{Daten (WP 1.3)}{\small Aufnahmen auf Hugging Face mit fester Revision. SANPO-Test jetzt 200 Bilder aus 20 Sessions.}
-  \end{minipage}
-\end{sframe}
-
-% ---------------------------------------------------------------- Bodenskalierung
-\section{Bodenskalierung (WP 2.2)}
-\begin{sframe}
-  \begin{itemize}\setlength\itemsep{4pt}
-    \item Korrigiert die Tiefe \textbf{jedes Modells} pro Bild, \textbf{ohne Ground Truth}: RANSAC-Ebene im unteren Bild, Kamerahöhe 1,30\,m liefert den Maßstab.
-    \item Metrische Modelle: ein Skalenfaktor. Relative Modelle: Skala und Verschiebung der Disparität aus Bodenpixeln und Schwerkraftrichtung.
-    \item Kein Boden gefunden: metrische Modelle behalten die Rohausgabe, relative nutzen den letzten gültigen Fit.
-    \item Braucht nur Intrinsics, Kamerahöhe und Schwerkraft (iPhone: ARKit, SANPO: Kameraposen), ca.\,5\,ms pro Bild.
-    \item Im Auswertungs-Framework eingebaut: jedes Modell \emph{roh}, \emph{mit Boden} und \emph{mit Orakel-Faktor}.
-  \end{itemize}
-\end{sframe}
-
-% ---------------------------------------------------------------- Kandidaten
-\section{Von 14 Modellen zu 3 + Referenz}
-\begin{sframe}
-  \centering\footnotesize\setlength\tabcolsep{5pt}
-  \renewcommand{\arraystretch}{1.35}
-  \begin{tabular}{lrrcccc}
-    \hline
-    & & & \multicolumn{3}{c}{eigene Aufnahmen (483 Bilder)} & SANPO (200) \\
-    Modell & Parameter & Latenz & roh & Boden & Boden, 0--2\,m & Boden \\
-    \hline
-    DA3 Metric L (Referenz, Teacher) & 334\,M & 25\,ms & 0,86 & 0,80 & 0,75 & 0,83 \\
-    Metric3D v2 S & 38\,M & 59\,ms & 0,54 & 0,69 & 0,61 & 0,83 \\
-    UniDepthV2 S & 34\,M & 15\,ms & 0,51 & 0,66 & 0,58 & 0,34 \\
-    ZipDepth (relativ) & 6\,M & 4\,ms & -- & 0,51 & 0,35 & 0,55 \\
-    \hline
-  \end{tabular}
-  \par\vspace{.4cm}
-  \raggedright\footnotesize
-  $\delta_1$: Anteil der Pixel mit höchstens 25\,\% Abweichung, bis 10\,m. Latenz auf RTX 5070 Ti.\par
-  Die übrigen Modelle und ihre Abhängigkeiten sind aus dem Code entfernt. SANPO-Test: 20 Sessions, 200 Bilder, 3049 Hindernisse, davon 226 im Gehweg.
-\end{sframe}
-
 % ---------------------------------------------------------------- Erkenntnis 1
 \section{Erkenntnis: Bodenskalierung}
 \begin{sframe}
@@ -146,10 +62,11 @@
   \begin{minipage}[c]{.35\textwidth}
     \footnotesize
     \begin{itemize}\setlength\itemsep{4pt}
-      \item Metric3D S: $0{,}54 \to 0{,}69$, UniDepthV2 S: $0{,}51 \to 0{,}66$.
-      \item Gut, wo der Boden sichtbar ist. Drinnen scheitert sie an Tischen und Stufen: Die Brustkamera sieht den Boden erst ab ca.\,2,6\,m.
-      \item Das starke Referenzmodell wird schlechter.
-    \end{itemize}
+      \item Boden plus Kamerahöhe liefert Meter, \textbf{ohne Ground Truth}.
+      \item Hilft Metric3D S und UniDepthV2 S, das Referenzmodell wird schlechter.
+      \item Scheitert drinnen, wenn Tische oder Stufen den Boden verdecken.
+      \item Von 14 Modellen bleiben 3 Kandidaten und die Referenz.
+      \end{itemize}
     {\scriptsize Eigene Aufnahmen, 483 Bilder, bis 10\,m. Orakel: Skalenfaktor aus der LiDAR-Tiefe.}
   \end{minipage}
 \end{sframe}
@@ -159,39 +76,12 @@
 \begin{sframe}
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \textbf{Stereo-Ton (WP 3.2): fertig}
-    \begin{itemize}\setlength\itemsep{3pt}\small
-      \item Nur der nächste Alarm spielt
-      \item Links/rechts auf einem Ohr, Mitte auf beiden (Constant-Power-Panning)
-      \item Pieps-Abstand 1,0\,s bei 5\,m bis 0,12\,s bei 0,5\,m
-      \item Blockweiser Synthesizer: derselbe Code live und offline
-      \item Demo: Töne auf dem Video einer eigenen Aufnahme, Alarme aus der LiDAR-Tiefe, noch nicht aus einem Modell
-    \end{itemize}
+    \tile{cdbiowiss}{Stereo-Ton (WP 3.2): fertig}{\small Der nächste Alarm piept links, Mitte oder rechts, je näher, desto schneller.}
   \end{minipage}\hfill
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \textbf{Echtzeit-Schleife (WP 3.3): fehlt}
-    \begin{itemize}\setlength\itemsep{3pt}\small
-      \item Kamera, Modell, Bodenskalierung, Alarm und Ton laufen noch nicht zusammen
-      \item Ende-zu-Ende-Latenz ungemessen
-      \item Ein Grund: Die Datenablage hat viel von der letzten Woche gekostet
-      \item Nächste Aufgabe nach M2
-    \end{itemize}
+    \tile{cdmedizin}{Echtzeit-Schleife (WP 3.3): fehlt}{\small Die Teile laufen nur einzeln, die Gesamtlatenz ist ungemessen.}
   \end{minipage}
-\end{sframe}
-
-% ---------------------------------------------------------------- Fine-Tuning Aufbau
-\section{Fine-Tuning (WP 2.3)}
-\begin{sframe}
-  \begin{itemize}\setlength\itemsep{4pt}
-    \item Eigentlich für M3 geplant, früher begonnen: ZipDepth soll \textbf{direkt Meter} ausgeben.
-    \item Training: 25 echte und 1037 synthetische SANPO-Bilder, 529 Bilder aus zwei neuen LiDAR-Aufnahmen.
-    \item Feste virtuelle Brennweite, Rückrechnung mit der echten: Kameras mit verschiedenen Bildwinkeln lassen sich mischen.
-    \item Zurückgehaltene Aufnahme (gleiche Wohnung): $\delta_1 = 0{,}69$ bis $0{,}74$ über drei Seeds, bei unveränderter Latenz.
-    \item Metric3D v2 S untrainiert: $0{,}81$ auf derselben Aufnahme, aber 15-fache Latenz.
-    \item Rund 18 weitere Läufe (Lernrate, Schedules, Loss, Gewichtung, Trainingscode der Autoren): \textbf{nicht mehr Effekt als ein anderer Seed}.
-    \item Noch kein Modell gewählt.
-  \end{itemize}
 \end{sframe}
 
 % ---------------------------------------------------------------- Erkenntnis 2
@@ -212,26 +102,13 @@
   \begin{minipage}[c]{.35\textwidth}
     \footnotesize
     \begin{itemize}\setlength\itemsep{4pt}
-      \item In der Trainingswohnung großer Gewinn, an \textbf{neuen Orten} über alle Distanzen keiner.
+      \item ZipDepth soll direkt Meter ausgeben (früher begonnen als geplant).
+      \item Großer Gewinn in der Trainingswohnung, an \textbf{neuen Orten} noch keiner.
       \item Unter 1\,m trotzdem viel besser: $0{,}44$ statt $0{,}15$.
-      \item Eigene Daten helfen: ohne sie nur $0{,}34$, mit ihnen $0{,}48$.
       \item Nächster Hebel: \textbf{mehr Orte}, nicht das Trainingsrezept.
-    \end{itemize}
+      \end{itemize}
     {\scriptsize Ohne Korrektur zur Laufzeit, außer \glqq + Boden\grqq. Metric3D S mit Boden: $0{,}69$ auf den Testaufnahmen, aber viel langsamer.}
   \end{minipage}
-\end{sframe}
-
-% ---------------------------------------------------------------- Daten
-\section{Daten (WP 1.3)}
-\begin{sframe}
-  \begin{itemize}\setlength\itemsep{4pt}
-    \item Bisher lag jede Aufnahme nur auf einem Rechner: Die 14 Testaufnahmen fehlten dort, wo trainiert wurde.
-    \item Erster Versuch: privates Git-Submodul mit LFS, verworfen zugunsten von \textbf{Hugging Face}.
-    \item Privates Datenset (Test und Training, per Manifest getrennt) und privates Modell-Repo für die Checkpoints.
-    \item Code pinnt die Datenset-Revision, je ein Skript zum Herunterladen und zum geprüften Hochladen.
-    \item Ein Zip pro Aufnahme: 9842 auf 73 Dateien, Download 30\,s statt 20\,min.
-    \item Erkenntnis: Das hätten wir schon vor M1 einrichten sollen.
-  \end{itemize}
 \end{sframe}
 
 % ---------------------------------------------------------------- Weitere Erkenntnisse
@@ -239,47 +116,36 @@
 \begin{sframe}
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \tile{cdmedizin}{Ohne Schwerkraft geht es nicht}{\small Bei angenommener waagerechter Kamera versagen relative Modelle auf SANPO ($\delta_1 \approx 0{,}1$): Die Kamera schaut 5 bis 23\textdegree{} nach unten.}
+    \tile{cdmedizin}{Ohne Schwerkraft geht es nicht}{\small Die Brustkamera schaut nach unten: Ohne Neigungssensor versagen relative Modelle.}
   \end{minipage}\hfill
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \tile{cdwiwiss}{Nur vergleichen, was das Gerät kann}{\small Kein Fit mehr gegen die Referenz im Ranking. Checkpoints auf Validierung wählen, Test zuletzt.}
+    \tile{cdwiwiss}{Nur vergleichen, was das Gerät kann}{\small Kein Abgleich mehr mit der Referenztiefe, Testdaten zuletzt.}
   \end{minipage}
   \vspace{.2cm}
 
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \tile{cdsozialwiss}{Daten vor Rezept}{\small Zwei eigene Aufnahmen heben $\delta_1$ auf einer dritten von $0{,}30$ auf $0{,}69$. Kein anderes Rezept schlug einen neuen Seed.}
+    \tile{cdsozialwiss}{Daten vor Rezept}{\small Eigene Aufnahmen helfen mehr als jede Trainingseinstellung.}
   \end{minipage}\hfill
   \begin{minipage}[t]{.48\textwidth}
     \vspace{0pt}
-    \tile{cdbiowiss}{Im Rückblick}{\small Erst die Live-Schleife bauen, dann fine-tunen, und Trainingsdaten von Anfang an an mehreren Orten aufnehmen.}
+    \tile{cdbiowiss}{Im Rückblick}{\small Erst die Live-Schleife, dann das Fine-Tuning. Gemeinsame Daten (Hugging Face) früher einrichten.}
   \end{minipage}
 \end{sframe}
 
 % ---------------------------------------------------------------- Ausblick
-\section{Stand und nächste Schritte}
+\section{Zeitplan und nächste Schritte}
 \begin{sframe}
-  \begin{minipage}[t]{.48\textwidth}
-    \vspace{0pt}
-    \textbf{Nächste Schritte (M3: 06.01.2027)}
-    \begin{itemize}\setlength\itemsep{2pt}\small
-      \item Echtzeit-Schleife bauen und Latenz messen (WP 3.3)
-      \item An mehr Orten Trainingsdaten aufnehmen
-      \item Fine-Tuning abschließen und Modell wählen (WP 2.3)
-      \item Fehlalarmfilter (WP 3.4)
-      \item App-Oberfläche und Kamera (WP 4.1)
-    \end{itemize}
-  \end{minipage}\hfill
-  \begin{minipage}[t]{.48\textwidth}
-    \vspace{0pt}
-    \textbf{Risiken und offene Punkte}
-    \begin{itemize}\setlength\itemsep{2pt}\small
-      \item M2 nur teilweise erreicht: kein Echtzeitbetrieb
-      \item Alarmgüte weiter ungemessen
-      \item Ob wir fine-getunte Gewichte veröffentlichen dürfen, ist ungeklärt
-    \end{itemize}
-  \end{minipage}
+  \tile{cdwiwiss}{Der Zeitplan verschiebt sich}{\small M2 ist nur teilweise erreicht: Die Echtzeit-Schleife kommt erst nach M2, auch weil die Datenablage viel Zeit gekostet hat.}
+  \vspace{.3cm}
+
+  \textbf{Bis M3 (06.01.2027)}
+  \begin{itemize}\setlength\itemsep{2pt}
+    \item Echtzeit-Schleife bauen und Latenz messen
+    \item An mehr Orten Trainingsdaten aufnehmen
+    \item Fine-Tuning abschließen und Modell wählen
+  \end{itemize}
 \end{sframe}
 
 \begin{standoutframe}
