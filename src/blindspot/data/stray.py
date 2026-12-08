@@ -8,6 +8,11 @@ Layout of one recording (format: https://github.com/strayrobots/scanner/blob/mai
     <recording>/odometry.csv        pose and intrinsics (fx, fy, cx, cy at video resolution) per frame
     <recording>/camera_matrix.csv   one 3x3 intrinsics matrix at video resolution (fallback)
 
+Packed recordings (our Hugging Face dataset) replace the two PNG folders by ``depth.zip``, which holds the
+same PNG files byte for byte (``depth/000000.png``, ``confidence/000000.png``, ..., stored without
+recompression), so a recording has a few files instead of two per frame. :func:`pack_recording` writes
+it; the loader prefers it and falls back to the folders, so a fresh Stray Scanner export works unpacked.
+
 Frame alignment: the video decoders (OpenCV, PyAV, ffmpeg) return one frame fewer than there are depth
 maps; the container lists the missing frame, but it is not decodable. Correlating camera rotation
 (odometry) with image motion showed that the *first* frame is the missing one: decoded video frame ``k``
@@ -27,6 +32,7 @@ planes fitted to the LiDAR depth: median angle 1.1 degrees, 90th percentile 4.8 
 """
 
 import csv
+import zipfile
 from pathlib import Path
 from typing import Iterator, Optional
 
@@ -35,29 +41,111 @@ import numpy as np
 
 from blindspot.core import Intrinsics, Sample
 from blindspot.data.calibration import scale_intrinsics
-from blindspot.data.recordings import ManifestEntry, parse_recording_name
+from blindspot.data.recordings import PACKED_DEPTH, ManifestEntry, parse_recording_name
 
 VIDEO_SIZE = (1920, 1440)  # (width, height) of rgb.mp4, the resolution of the intrinsics
 
 
-def read_depth_png(path: Path) -> np.ndarray:
-    """Reads a Stray Scanner depth map.
-
-    Args:
-        path: 16-bit PNG in millimeters.
-
-    Returns:
-        Depth in meters, float32, NaN where the value is 0.
-
-    Raises:
-        FileNotFoundError: If the file cannot be read.
-    """
-    raw = cv2.imread(str(path), cv2.IMREAD_UNCHANGED)
-    if raw is None:
-        raise FileNotFoundError(path)
+def _mm_to_meters(raw: np.ndarray) -> np.ndarray:
+    """Converts uint16 millimeters to float32 meters, NaN where the value is 0."""
     depth = raw.astype(np.float32) / 1000.0
     depth[raw == 0] = np.nan
     return depth
+
+
+class DepthFrames:
+    """Depth and confidence maps of a recording, from ``depth.zip`` if present, otherwise the PNG folders.
+
+    Args:
+        recording: Recording folder.
+        packed: Use ``depth.zip`` if it exists; ``False`` always reads the folders.
+
+    Attributes:
+        indices: Sorted frame numbers of all depth maps.
+        packed: True if the maps come from ``depth.zip``.
+    """
+
+    def __init__(self, recording: Path, packed: bool = True) -> None:
+        """Reads all PNG bytes from ``depth.zip`` (about 20 MB per minute) or lists the folder."""
+        self.recording = Path(recording)
+        packed_path = self.recording / PACKED_DEPTH
+        self.packed = packed and packed_path.is_file()
+        self._files: dict[str, bytes] = {}
+        if self.packed:
+            with zipfile.ZipFile(packed_path) as z:
+                self._files = {name: z.read(name) for name in z.namelist() if name.endswith(".png")}
+            names = [n for n in self._files if n.startswith("depth/")]
+        else:
+            names = [p.name for p in (self.recording / "depth").glob("*.png")]
+        self.indices = sorted(int(Path(n).stem) for n in names)
+
+    def _read(self, folder: str, d: int) -> Optional[np.ndarray]:
+        """Decodes ``<folder>/<d:06d>.png`` unchanged, ``None`` if it does not exist or cannot be read."""
+        name = f"{folder}/{d:06d}.png"
+        if not self.packed:
+            return cv2.imread(str(self.recording / name), cv2.IMREAD_UNCHANGED)
+        data = self._files.get(name)
+        return None if data is None else cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+
+    def depth_mm(self, d: int) -> np.ndarray:
+        """Raw depth map of frame ``d`` (uint16 millimeters).
+
+        Raises:
+            FileNotFoundError: If the map is missing or cannot be read.
+        """
+        raw = self._read("depth", d)
+        if raw is None:
+            raise FileNotFoundError(f"{self.recording}: depth/{d:06d}.png")
+        return raw
+
+    def depth(self, d: int) -> np.ndarray:
+        """Depth of frame ``d`` in meters (float32, NaN where the value is 0)."""
+        return _mm_to_meters(self.depth_mm(d))
+
+    def confidence(self, d: int) -> Optional[np.ndarray]:
+        """ARKit confidence of frame ``d`` (uint8), ``None`` if there is none."""
+        return self._read("confidence", d)
+
+
+def pack_recording(recording: Path) -> Path:
+    """Packs the depth and confidence PNGs of a recording into ``depth.zip`` (byte for byte, uncompressed).
+
+    The archive is written next to the folders and checked against them; the folders are kept (the loader
+    prefers the archive). Packing is deterministic: the same PNGs give a byte-identical archive.
+
+    Args:
+        recording: Recording folder with ``depth/`` and usually ``confidence/``.
+
+    Returns:
+        Path of ``depth.zip``.
+
+    Raises:
+        ValueError: If the depth frames are not consecutive, a confidence map is missing or the check fails.
+    """
+    recording = Path(recording)
+    indices = DepthFrames(recording, packed=False).indices
+    if not indices or indices != list(range(len(indices))):
+        raise ValueError(f"{recording}/depth must contain consecutive frames 000000.png, 000001.png, ...")
+    names = [f"depth/{d:06d}.png" for d in indices]
+    if (recording / "confidence").is_dir():
+        conf = [f"confidence/{d:06d}.png" for d in indices]
+        missing = [n for n in conf if not (recording / n).is_file()]
+        if missing:
+            raise ValueError(f"{recording}: {len(missing)} confidence maps missing, e.g. {missing[0]}")
+        names += conf
+    out = recording / PACKED_DEPTH
+    tmp = recording / f".{PACKED_DEPTH}.tmp"
+    with zipfile.ZipFile(tmp, "w", zipfile.ZIP_STORED) as z:
+        for name in names:  # fixed time stamp: the same PNGs always give the same archive
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            z.writestr(info, (recording / name).read_bytes())
+    with zipfile.ZipFile(tmp) as z:
+        if z.namelist() != names or any(z.read(n) != (recording / n).read_bytes() for n in names):
+            tmp.unlink()
+            raise ValueError(f"{recording}: packed file does not match the PNGs")
+    tmp.replace(out)
+    return out
 
 
 def read_intrinsics_table(recording: Path) -> dict[int, Intrinsics]:
@@ -143,12 +231,12 @@ def read_camera_matrix(recording: Path) -> Intrinsics:
 
 
 def depth_indices(recording: Path) -> list[int]:
-    """Sorted frame numbers of all depth maps of a recording.
+    """Sorted frame numbers of all depth maps of a recording (packed or PNG).
 
     Args:
         recording: Recording folder.
     """
-    return sorted(int(p.stem) for p in (Path(recording) / "depth").glob("*.png"))
+    return DepthFrames(recording).indices
 
 
 def iter_video_frames(path: Path, backend: str = "auto") -> Iterator[np.ndarray]:
@@ -241,13 +329,14 @@ def load_recording(
     name = parse_recording_name(recording.name)
     if stride < 1 or scale < 1:
         raise ValueError(f"stride and scale must be >= 1, got {stride}, {scale}")
-    depth_ids = depth_indices(recording)
+    frames = DepthFrames(recording)
+    depth_ids = frames.indices
     if not depth_ids or depth_ids != list(range(len(depth_ids))):
         raise ValueError(f"{recording}/depth must contain consecutive frames 000000.png, 000001.png, ...")
     k_table = read_intrinsics_table(recording)
     up_table = read_up_vectors(recording)
     k_fixed: Optional[Intrinsics] = None
-    depth_h, depth_w = read_depth_png(recording / "depth" / "000000.png").shape
+    depth_h, depth_w = frames.depth_mm(0).shape
     grid_w, grid_h = depth_w * scale, depth_h * scale
 
     # The offset is only known after decoding (it depends on the frame count), so keep the resized
@@ -275,8 +364,8 @@ def load_recording(
     for d in sorted(wanted):
         if d - offset not in kept:
             continue  # first depth frame without video frame
-        depth = read_depth_png(recording / "depth" / f"{d:06d}.png")
-        conf = cv2.imread(str(recording / "confidence" / f"{d:06d}.png"), cv2.IMREAD_UNCHANGED)
+        depth = frames.depth(d)
+        conf = frames.confidence(d)
         if conf is not None:
             depth[conf < min_confidence] = np.nan
         depth = cv2.resize(depth, (grid_w, grid_h), interpolation=cv2.INTER_NEAREST)

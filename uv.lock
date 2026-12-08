@@ -69,6 +69,9 @@ dependencies = [
 github = [
     { name = "zipdepth" },
 ]
+hub = [
+    { name = "huggingface-hub" },
+]
 models = [
     { name = "mmengine" },
     { name = "timm" },
@@ -91,6 +94,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "av", marker = "extra == 'video'", specifier = ">=14.0" },
+    { name = "huggingface-hub", marker = "extra == 'hub'", specifier = ">=1.0" },
     { name = "matplotlib", marker = "extra == 'viz'", specifier = ">=3.9" },
     { name = "mmengine", marker = "extra == 'models'", specifier = ">=0.10" },
     { name = "numpy", specifier = ">=2.0" },
@@ -101,7 +105,7 @@ requires-dist = [
     { name = "torchvision", marker = "extra == 'models'", specifier = ">=0.29.2" },
     { name = "zipdepth", marker = "extra == 'github'", git = "https://github.com/fabiotosi92/ZipDepth?rev=91f3fd21e131641f51e8d35736d1958350180e3a" },
 ]
-provides-extras = ["models", "github", "viz", "video"]
+provides-extras = ["models", "github", "viz", "hub", "video"]
 
 [package.metadata.requires-dev]
 dev = [

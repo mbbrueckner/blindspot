@@ -46,7 +46,14 @@ OBSTACLES = (
     "none",
 )
 SPLITS = ("test", "train")
+# Depth and confidence of a packed recording, replaces depth/ and confidence/ (blindspot.data.stray).
+PACKED_DEPTH = "depth.zip"
 MANIFEST_COLUMNS = ("recording", "split", "camera_height_m", "weather", "original_name", "notes")
+
+# Private Hugging Face dataset with all recordings and the manifest (scripts/download_iphone.py). The
+# revision is pinned so every evaluation sees the same data; bump it after uploading new recordings.
+HF_REPO = "blindspot-fsu/iPhone-data"
+HF_REVISION = "6db3f0cf2cb33ee40612d9842d6e74c8759e2cc2"
 
 _NN = re.compile(r"\d{2}")
 
@@ -205,7 +212,7 @@ def load_manifest(path: Path) -> dict[str, ManifestEntry]:
 def find_recordings(root: Path) -> tuple[list[str], list[str]]:
     """Lists the recording folders below ``root``.
 
-    A folder counts as a recording if it contains ``rgb.mp4`` and ``depth/``.
+    A folder counts as a recording if it contains ``rgb.mp4`` and ``depth/`` or ``depth.zip``.
 
     Args:
         root: Directory with one folder per recording (e.g. ``data/iPhone``).
@@ -215,7 +222,8 @@ def find_recordings(root: Path) -> tuple[list[str], list[str]]:
     """
     valid, invalid = [], []
     for d in sorted(Path(root).iterdir()):
-        if not (d.is_dir() and (d / "rgb.mp4").is_file() and (d / "depth").is_dir()):
+        has_depth = (d / "depth").is_dir() or (d / PACKED_DEPTH).is_file()
+        if not (d.is_dir() and (d / "rgb.mp4").is_file() and has_depth):
             continue
         try:
             parse_recording_name(d.name)

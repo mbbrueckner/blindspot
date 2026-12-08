@@ -48,6 +48,9 @@ scripts/             thin command line entry points
   setup_model_envs.sh  creates the separate environments for UniDepth and DA3
   make_splits.py       session-level SANPO splits into planning/splits/
   make_annotations.py  obstacle annotation JSON from SANPO masks into planning/annotations/
+  download_iphone.py   our recordings from the private Hugging Face dataset into data/iPhone/
+  upload_iphone.py     packs, checks and uploads new recordings, pins the new dataset revision
+  pack_recordings.py   packs the depth and confidence PNGs of a recording into depth.zip
   download_sanpo.py, calibrate.py
 tests/               pytest with synthetic data and dummy models (no torch, no network, no weights)
 ```
@@ -66,6 +69,7 @@ needs numpy, OpenCV and Pillow; everything else is an extra:
 | `models` | torch, torchvision, timm and mmengine (Metric3D) |
 | `github` | ZipDepth from GitHub (pinned commit) |
 | `viz` | matplotlib for the figures |
+| `hub` | huggingface-hub to download our recordings |
 | `video` | PyAV, fallback decoder if OpenCV cannot read the HEVC videos |
 
 **Linux PC with NVIDIA GPU** (final numbers):
@@ -91,8 +95,36 @@ UniDepthV2 and Depth Anything 3 Metric need their own environments (conflicting 
 
 ## Own recordings (WP 1.3)
 
-Stray Scanner exports go to `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`, `confidence/`,
-`odometry.csv`, `camera_matrix.csv`). Every folder is named
+The recordings live in the private Hugging Face dataset
+[`blindspot-fsu/iPhone-data`](https://huggingface.co/datasets/blindspot-fsu/iPhone-data). Log in once with an
+account in the `blindspot-fsu` organization and download them to `data/iPhone/`:
+
+```bash
+uv run --extra hub hf auth login                                   # once, token with read access
+uv run --extra hub python scripts/download_iphone.py               # all recordings, pinned revision
+uv run --extra hub python scripts/download_iphone.py --split test  # only one split (needs the manifest)
+```
+
+The script downloads the revision pinned in `HF_REVISION` (`src/blindspot/data/recordings.py`), so every
+evaluation sees the same data; `--revision main` gets the newest state. A re-run only downloads changed
+files. Files deleted or renamed on the Hub stay on disk, so delete such folders by hand.
+
+Every recording is a Stray Scanner export in `data/iPhone/<recording>/` (`rgb.mp4`, `odometry.csv`,
+`camera_matrix.csv`, `imu.csv` and the PNG folders `depth/` and `confidence/`). In the dataset the PNG
+folders are packed into `depth.zip`, which holds the same files byte for byte (two PNGs per frame would mean
+about 750 files per minute of recording). The loader reads `depth.zip` if it exists, otherwise the folders.
+To add recordings, copy the exports to `data/iPhone/` (named as below), add a row per recording to
+`recordings.csv` and run:
+
+```bash
+uv run --extra hub python scripts/upload_iphone.py         # plan: packs and checks the new recordings
+uv run --extra hub python scripts/upload_iphone.py --yes   # uploads them and pins the commit in HF_REVISION
+git add src/blindspot/data/recordings.py && git commit -m "chore: pin iphone dataset with new recordings"
+```
+
+The upload script only adds recordings that are not in the dataset yet (with `recordings.csv`); it never
+changes uploaded ones and refuses to change their split. `--remove` deletes the PNG folders after the upload;
+`scripts/pack_recordings.py` packs without uploading. Every folder is named
 
 ```
 <env>_<scene>_<light>_<obstacles>_<nn>        e.g. out_sidewalk_day_bollard-bike_01
@@ -107,14 +139,16 @@ Stray Scanner exports go to `data/iPhone/<recording>/` (`rgb.mp4`, `depth/`, `co
 | `nn` | two digits, `01`, `02`, ... |
 
 The parts become tags of every frame; the evaluation groups metrics by them. Folders with other names
-are skipped and listed in the log. An optional manifest `data/iPhone/recordings.csv` adds more:
+are skipped and listed in the log. The manifest `recordings.csv` in the dataset root (optional, downloaded to
+`data/iPhone/recordings.csv`) adds more:
 
 ```
 recording,split,camera_height_m,weather,original_name,notes
 out_sidewalk_day_bollard-bike_01,test,1.35,cloudy,1b8a88dae2,
 ```
 
-`split` is `test` or `train`; with a manifest, the evaluation uses the `test` recordings only. Check the
+`split` is `test` or `train`; with a manifest, the evaluation uses the `test` recordings only. `test`
+recordings are never used for training or checkpoint selection; `train` recordings come from other places. Check the
 folder with `uv run python scripts/check_recordings.py data/iPhone`.
 
 Loader details: depth is millimeters at 256x192, only ARKit confidence 2 is kept, intrinsics come per frame

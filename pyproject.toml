@@ -23,6 +23,8 @@ models = [
 github = ["zipdepth @ git+https://github.com/fabiotosi92/ZipDepth@91f3fd21e131641f51e8d35736d1958350180e3a"]
 # Figures.
 viz = ["matplotlib>=3.9"]
+# Download of our iPhone recordings from the private Hugging Face dataset (scripts/download_iphone.py).
+hub = ["huggingface-hub>=1.0"]
 # Fallback video decoder for the iPhone recordings (HEVC) if OpenCV cannot read them.
 video = ["av>=14.0"]
 
