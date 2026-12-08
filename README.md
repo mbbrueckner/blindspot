@@ -43,6 +43,7 @@ src/blindspot/
   viz/               performance figures (matplotlib, optional): plots.py, style.py
   train/             fine-tuning (WP 2.3)
     finetune.py        augmentation, loss, validation and training loop for ZipDepth
+    upstream.py        the same with the ZipDepth authors' trainer, for comparison
 scripts/             thin command line entry points
   run_eval.py          the evaluation (one command, see below)
   predict.py           fills the cache from a separate model environment
@@ -216,12 +217,17 @@ uv sync --extra models --extra github
 uv run python scripts/finetune.py --out results/ft/zip_01.pt \
     --extra-train-root data/sanpo/synthetic --extra-val-root data/sanpo/synthetic_val
 # Evaluate against the pretrained model (use a new name per training run: predictions are cached by name)
-uv run python scripts/run_eval.py --finetuned zip_01=results/ft/zip_01.pt --models zipdepth,zip_01
+uv run python scripts/run_eval.py --preset full --finetuned zip_01=results/ft/zip_01.pt --models zipdepth,zip_01
 ```
 
 Checkpoints are chosen by the validation error averaged over SANPO and our recordings (the last 20 % of each
 training recording, `--iphone-val-fraction`). Experiment switches: `--cosine`, `--iphone-share`, `--near-weight`,
-`--grad-weight`, `--freeze-encoder`, `--lr`.
+`--grad-weight`, `--grad-synthetic-only`, `--warmup`, `--freeze-encoder`, `--lr`; `--upstream` trains with the
+ZipDepth authors' trainer instead (see `train/upstream.py`).
+
+The synthetic frames behind `data/sanpo/synthetic*` are listed in
+`planning/splits/sanpo_synthetic_selection.tsv`; `download_sanpo.py` cannot fetch such a list yet. Training
+refuses SANPO sessions of any test split.
 
 So far only ZipDepth can be fine-tuned. Its relative disparity is read as metric inverse depth
 (`1 / (scale * d + shift)`, fitted once to the pretrained model), so the checkpoint predicts meters. The
