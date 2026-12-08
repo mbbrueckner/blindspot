@@ -290,7 +290,7 @@ def near_range(summary, infos: dict, dataset: str, stem: Path, min_share: float 
     if not rows:
         return False
     rows.sort(key=lambda r: r[0][0])
-    markers = ["o", "s", "D"]
+    markers = ["o", "s", "D", "^"]  # one per depth range
     style.setup()
     fig, ax = plt.subplots(figsize=(8, 0.42 * len(rows) + 1.4))
     for i, (vals, name, group) in enumerate(rows):

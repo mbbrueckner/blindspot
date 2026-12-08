@@ -168,7 +168,13 @@ def latency_stats(seconds: Sequence[float]) -> dict:
 
 
 # Depth ranges in meters, (lower, upper]; alerts happen within about 5 m, so the near range is separate.
-DEPTH_RANGES = {"0-2": (0.0, 2.0), "2-5": (2.0, 5.0), "5-10": (5.0, 10.0), "all": (0.0, 10.0)}
+DEPTH_RANGES = {
+    "0-1": (0.0, 1.0),
+    "0-2": (0.0, 2.0),
+    "2-5": (2.0, 5.0),
+    "5-10": (5.0, 10.0),
+    "all": (0.0, 10.0),
+}
 
 
 def range_metrics(pred: np.ndarray, gt: np.ndarray, ranges: Optional[dict] = None) -> dict[str, dict]:

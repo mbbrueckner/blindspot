@@ -190,6 +190,34 @@ def register(model_info: ModelInfo, target: str, **kwargs) -> None:
     _register(model_info, target, **kwargs)
 
 
+def register_checkpoint(name: str, path: Path) -> None:
+    """Registers a fine-tuned ZipDepth checkpoint (see :mod:`blindspot.train.finetune`) as a metric model.
+
+    Args:
+        name: New short name, e.g. "zip_ft_01"; use a new name per training run, because predictions
+            are cached by name.
+        path: Checkpoint file written by ``fine_tune``.
+
+    Raises:
+        FileNotFoundError: If the file does not exist.
+        ValueError: If the name is taken.
+    """
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(path)
+    model_info = ModelInfo(
+        name,
+        f"{name} (fine-tuned ZipDepth)",
+        "ZipDepth",
+        "metric",
+        True,
+        str(path),
+        install=_GITHUB_ZIPDEPTH,
+        notes="fine-tuned checkpoint",
+    )
+    register(model_info, "blindspot.models.zipdepth:ZipDepth", checkpoint=str(path))
+
+
 def unregister(name: str) -> None:
     """Removes a model added with :func:`register`."""
     _SPECS.pop(name, None)
