@@ -79,12 +79,31 @@ def test_depth_loss_near_weight_and_gradient_term():
     assert depth_loss(near_wrong, gt, grad_weight=1.0) > depth_loss(near_wrong, gt)
 
 
-def test_recordings_are_split_in_time_and_own_frames_get_their_share():
+def load_finetune_script():
     spec = importlib.util.spec_from_file_location(
         "finetune_script", Path(__file__).parent.parent / "scripts" / "finetune.py"
     )
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
+    return script
+
+
+def test_test_data_is_kept_out_of_training(tmp_path: Path):
+    script = load_finetune_script()
+    frames = [SimpleNamespace(tags={"split": split}) for split in ("train", "test")]
+    assert script.own_training_frames(frames) == frames[:1]
+    with pytest.raises(ValueError, match="recordings.csv"):
+        script.own_training_frames([SimpleNamespace(tags={})])  # no manifest, no split tag
+    (tmp_path / "x_test.txt").write_text("# comment\nheld_out\n")
+    script.reject_test_sessions([SimpleNamespace(tags={"session": "other"}), frames[0]], tmp_path)
+    with pytest.raises(ValueError, match="held_out"):
+        script.reject_test_sessions([SimpleNamespace(tags={"session": "held_out"})], tmp_path)
+    with pytest.raises(ValueError, match="No .*_test.txt"):
+        script.reject_test_sessions(frames, tmp_path / "empty")
+
+
+def test_recordings_are_split_in_time_and_own_frames_get_their_share():
+    script = load_finetune_script()
     frames = [
         SimpleNamespace(tags={"dataset": "iphone", "recording": r}, i=i) for r in "ab" for i in range(10)
     ]
