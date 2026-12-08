@@ -27,6 +27,8 @@ viz = ["matplotlib>=3.9"]
 hub = ["huggingface-hub>=1.0"]
 # Fallback video decoder for the iPhone recordings (HEVC) if OpenCV cannot read them.
 video = ["av>=14.0"]
+# Live stereo beeps through the sound card (WP 3.2, PortAudio).
+audio = ["sounddevice>=0.5"]
 
 [build-system]
 requires = ["uv_build>=0.9,<0.15"]
