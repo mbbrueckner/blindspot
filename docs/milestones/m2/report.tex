@@ -75,6 +75,10 @@ fine-tuned model reaches $\delta_1 = 0.69$--$0.74$ over three seeds without any 
 untrained Metric3D~v2~S reaches 0.81 on this recording, at 15 times the latency. About 18 further runs
 (learning rate, schedules, loss terms, frame weighting, the authors' own training code) changed the result by
 no more than another random seed did. No model is chosen yet and the pull request stays open.
+A test on the 14 M1 test recordings, with places the model never saw, shows that the gain over ground
+scaling does not transfer yet: the checkpoint chosen on validation reaches 0.52, pretrained ZipDepth with ground
+scaling 0.51. Below 1\,m it is far better (0.44 versus 0.15), and own training data still helps (0.34 without,
+0.48 with it).
 
 \textbf{Data (WP 1.3).} From the fine-tuning runs we concluded that we need more and more varied training
 data before changing the training further: all training recordings so far, and the held-out one, come from one

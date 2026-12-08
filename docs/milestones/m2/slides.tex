@@ -1,0 +1,202 @@
+%!TeX TS-program=arara
+% arara: lualatex
+% arara: lualatex
+\PassOptionsToPackage{pdfencoding=auto}{hyperref}
+\documentclass[aspectratio=169]{beamer}
+
+\usepackage[ngerman]{babel}
+% theme and logos are shared by all milestones; compile from this folder
+\makeatletter\def\input@path{{../../theme/}}\makeatother
+\graphicspath{{../../theme/}}
+\usetheme{FSU}
+\beamertemplatenavigationsymbolsempty
+\usetikzlibrary{positioning,calc,arrows.meta,shapes.geometric}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\title[Blind Spot]{Blind Spot}
+\subtitle[Stand M2]{Hinderniswarner für Blinde: Stand zu Meilenstein M2}
+\author[Köllmann \& Brückner]{Yannik Köllmann \& Mika Brückner}
+\institute[Intelligente Systeme]{Anwendungspraktikum 3D-Rechnersehen, WiSe 2026/27}
+\date{9.\,Dezember 2026}
+
+\newcommand{\tile}[3]{% Farbe, Titel, Text
+  \begin{tcolorbox}[enhanced,frame hidden,sharp corners=all,colback=#1!12,
+      coltext=cdhausfarbe,left=.2cm,right=.2cm,top=.15cm,bottom=.15cm,
+      borderline west={1.2mm}{0pt}{#1}]
+    {\bfseries #2}\par\smallskip #3
+  \end{tcolorbox}}
+
+% grouped delta_1 bars, shared by both charts
+\pgfplotsset{dbar/.style={ybar,ymin=0,ymax=1.08,ylabel={$\delta_1$ (höher ist besser)},
+  xtick=data,x tick label style={font=\scriptsize,align=center},tick label style={font=\scriptsize},
+  label style={font=\scriptsize},ytick={0,0.2,0.4,0.6,0.8,1},axis lines*=left,ymajorgrids,
+  nodes near coords,every node near coord/.append style={font=\tiny,/pgf/number format/fixed,
+  /pgf/number format/fixed zerofill,/pgf/number format/precision=2,/pgf/number format/use comma},
+  y tick label style={/pgf/number format/use comma},
+  legend style={at={(0.5,1.02)},anchor=south,legend columns=-1,draw=none,font=\scriptsize},
+  area legend,enlarge x limits=0.18}}
+
+\begin{document}
+
+\begin{frame}[plain,noframenumbering]
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------- Projekt
+\section{Das Projekt}
+\begin{sframe}
+  \begin{itemize}
+    \item iPhone-Kamera auf Brusthöhe, \textbf{monokulare Tiefenschätzung}, Warnung als \textbf{Stereo-Ton}.
+    \item Neu seit M1: \textbf{Bodenskalierung} und \textbf{Stereo-Ton} stehen, die Live-Schleife fehlt noch.
+  \end{itemize}
+  \vspace{.3cm}
+  \centering
+  \begin{tikzpicture}[font=\small,
+      pstep/.style={draw=none,text=white,align=center,minimum width=2.55cm,minimum height=1.5cm,
+                   inner sep=4pt,text width=2.35cm},
+      arr/.style={->,thick,cdhausfarbe}]
+    \node[pstep,fill=cdbiowiss] (s1) {Bild\\\scriptsize Brustkamera};
+    \node[pstep,fill=cdbiowiss,right=.3cm of s1] (s2) {Tiefe\\\scriptsize 3 Kandidaten + Referenz};
+    \node[pstep,fill=cdbiowiss,right=.3cm of s2] (s3) {Boden\-skalierung\\\scriptsize WP 2.2};
+    \node[pstep,fill=cdwiwiss,right=.3cm of s3] (s4) {Korridor-Alarm\\\scriptsize WP 3.1, ungemessen};
+    \node[pstep,fill=cdbiowiss,right=.3cm of s4] (s5) {Stereo-Ton\\\scriptsize WP 3.2};
+    \foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5}{\draw[arr] (\a) -- (\b);}
+    \node[draw=none,fill=cdbiowiss,minimum size=.25cm] (l1) at (.3,-1.5) {};
+    \node[anchor=west,font=\scriptsize] at (l1.east) {läuft einzeln, offline};
+    \node[draw=none,fill=cdwiwiss,minimum size=.25cm] (l2) at (4.3,-1.5) {};
+    \node[anchor=west,font=\scriptsize] at (l2.east) {gebaut, noch nicht gemessen};
+    \node[anchor=west,font=\scriptsize] at (-1,-2.1) {Offen: alles zusammen in einer \textbf{Echtzeit-Schleife (WP 3.3)}, Latenz Ende-zu-Ende ungemessen.};
+  \end{tikzpicture}
+\end{sframe}
+
+% ---------------------------------------------------------------- Stand
+\section{Stand des Projekts}
+\begin{sframe}
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdhausfarbe}{Bodenskalierung (WP 2.2)}{\small Ebene im unteren Bild plus Kamerahöhe 1,30\,m ergibt Meter, ohne Ground Truth, ca.\,5\,ms pro Bild.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdwiwiss}{Stereo-Ton (WP 3.2)}{\small Nächster Alarm als Piepton links/Mitte/rechts, je näher, desto schneller (1,0\,s bei 5\,m, 0,12\,s bei 0,5\,m).}
+  \end{minipage}
+  \vspace{.2cm}
+
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdphysik}{Fine-Tuning (WP 2.3, früher als geplant)}{\small ZipDepth (6\,M Parameter, 4\,ms) lernt, direkt Meter auszugeben. Noch kein Modell gewählt.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdsozialwiss}{Daten (WP 1.3)}{\small Aufnahmen auf Hugging Face mit fester Revision. SANPO-Test jetzt 200 Bilder aus 20 Sessions.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Erkenntnis 1
+\section{Erkenntnis: Bodenskalierung}
+\begin{sframe}
+  \begin{minipage}[c]{.62\textwidth}
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[dbar,width=\textwidth,height=5.9cm,bar width=7pt,
+          symbolic x coords={da3,m3d,uni,zip},xtick={da3,m3d,uni,zip},
+          xticklabels={DA3 Metric L\\(Referenz),Metric3D S,UniDepthV2 S,ZipDepth\\(relativ)}]
+        \addplot[fill=cdhausfarbe!35,draw=none] coordinates {(da3,0.86) (m3d,0.54) (uni,0.51)};
+        \addplot[fill=cdbiowiss,draw=none] coordinates {(da3,0.80) (m3d,0.69) (uni,0.66) (zip,0.51)};
+        \addplot[fill=cdwiwiss,draw=none] coordinates {(da3,0.93) (m3d,0.90) (uni,0.90) (zip,0.74)};
+        \legend{ohne Hilfe,Boden,Orakel}
+      \end{axis}
+    \end{tikzpicture}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.35\textwidth}
+    \footnotesize
+    \begin{itemize}\setlength\itemsep{4pt}
+      \item Metric3D S: $0{,}54 \to 0{,}69$, UniDepthV2 S: $0{,}51 \to 0{,}66$.
+      \item Gut, wo der Boden sichtbar ist. Drinnen scheitert sie an Tischen und Stufen: Die Brustkamera sieht den Boden erst ab ca.\,2,6\,m.
+      \item Das starke Referenzmodell wird schlechter.
+    \end{itemize}
+    {\scriptsize Eigene Aufnahmen, 483 Bilder, bis 10\,m. Orakel: Skalenfaktor aus der LiDAR-Tiefe.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Erkenntnis 2
+\section{Erkenntnis: Fine-Tuning}
+\begin{sframe}
+  \begin{minipage}[c]{.62\textwidth}
+    \centering
+    \begin{tikzpicture}
+      \begin{axis}[dbar,width=\textwidth,height=5.9cm,bar width=11pt,
+          symbolic x coords={pre,ft,m3d},
+          xticklabels={ZipDepth\\+ Boden,ZipDepth\\fine-getunt,Metric3D S\\untrainiert}]
+        \addplot[fill=cdhausfarbe!35,draw=none] coordinates {(pre,0.39) (ft,0.70) (m3d,0.81)};
+        \addplot[fill=cdbiowiss,draw=none] coordinates {(pre,0.51) (ft,0.52) (m3d,0.53)};
+        \legend{Trainingswohnung,14 fremde Aufnahmen}
+      \end{axis}
+    \end{tikzpicture}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{.35\textwidth}
+    \footnotesize
+    \begin{itemize}\setlength\itemsep{4pt}
+      \item In der Trainingswohnung großer Gewinn, an \textbf{neuen Orten} über alle Distanzen keiner.
+      \item Unter 1\,m trotzdem viel besser: $0{,}44$ statt $0{,}15$.
+      \item Eigene Daten helfen: ohne sie nur $0{,}34$, mit ihnen $0{,}48$.
+      \item Nächster Hebel: \textbf{mehr Orte}, nicht das Trainingsrezept.
+    \end{itemize}
+    {\scriptsize Ohne Korrektur zur Laufzeit, außer \glqq + Boden\grqq. Metric3D S mit Boden: $0{,}69$ auf den Testaufnahmen, aber viel langsamer.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Weitere Erkenntnisse
+\section{Weitere neue Erkenntnisse}
+\begin{sframe}
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdmedizin}{Ohne Schwerkraft geht es nicht}{\small Bei angenommener waagerechter Kamera versagen relative Modelle auf SANPO ($\delta_1 \approx 0{,}1$): Die Kamera schaut 5 bis 23\textdegree{} nach unten.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdwiwiss}{Nur vergleichen, was das Gerät kann}{\small Kein Fit mehr gegen die Referenz im Ranking. Checkpoints auf Validierung wählen, Test zuletzt.}
+  \end{minipage}
+  \vspace{.2cm}
+
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdsozialwiss}{Gemeinsame Daten früh einrichten}{\small Mit Aufnahmen auf nur einem Rechner ließ sich nicht überall testen. Ein Zip pro Aufnahme: Download 30\,s statt 20\,min.}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \tile{cdbiowiss}{\glqq Merged\grqq{} heißt nicht in \texttt{main}}{\small Ein PR in einen anderen Feature-Branch kam nie an. PRs gehen jetzt immer gegen \texttt{main}.}
+  \end{minipage}
+\end{sframe}
+
+% ---------------------------------------------------------------- Ausblick
+\section{Stand und nächste Schritte}
+\begin{sframe}
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \textbf{Nächste Schritte (M3: 06.01.2027)}
+    \begin{itemize}\setlength\itemsep{2pt}\small
+      \item Echtzeit-Schleife bauen und Latenz messen (WP 3.3)
+      \item An mehr Orten Trainingsdaten aufnehmen
+      \item Fine-Tuning abschließen und Modell wählen (WP 2.3)
+      \item Fehlalarmfilter (WP 3.4)
+      \item App-Oberfläche und Kamera (WP 4.1)
+    \end{itemize}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{.48\textwidth}
+    \vspace{0pt}
+    \textbf{Risiken und offene Punkte}
+    \begin{itemize}\setlength\itemsep{2pt}\small
+      \item M2 nur teilweise erreicht: kein Echtzeitbetrieb
+      \item Alarmgüte weiter ungemessen
+      \item Ob wir fine-getunte Gewichte veröffentlichen dürfen, ist ungeklärt
+    \end{itemize}
+  \end{minipage}
+\end{sframe}
+
+\begin{standoutframe}
+  Fragen?
+\end{standoutframe}
+
+\end{document}
