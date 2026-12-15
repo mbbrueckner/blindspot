@@ -1,0 +1,24 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		A0 = {isa = PBXProject; buildConfigurationList = A1; compatibilityVersion = "Xcode 14.0"; mainGroup = A2; productRefGroup = A3; projectDirPath = ""; projectRoot = ""; targets = (A4); attributes = {BuildIndependentTargetsInParallel = 1;}; };
+		A1 = {isa = XCConfigurationList; buildConfigurations = (A5, A6); defaultConfigurationName = Release; };
+		A5 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; ONLY_ACTIVE_ARCH = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; };
+		A6 = {isa = XCBuildConfiguration; name = Release; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; }; };
+		A2 = {isa = PBXGroup; children = (A7, A3); sourceTree = "<group>"; };
+		A3 = {isa = PBXGroup; children = (A8); name = Products; sourceTree = "<group>"; };
+		A7 = {isa = PBXFileSystemSynchronizedRootGroup; path = BlindSpot; sourceTree = "<group>"; };
+		A8 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlindSpot.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A4 = {isa = PBXNativeTarget; name = BlindSpot; productName = BlindSpot; productType = "com.apple.product-type.application"; productReference = A8; buildConfigurationList = A9; buildPhases = (AA, AB); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (A7); };
+		A9 = {isa = XCConfigurationList; buildConfigurations = (AC, AD); defaultConfigurationName = Release; };
+		AC = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = de.blindspot.app; PRODUCT_NAME = BlindSpot; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Blind Spot"; INFOPLIST_KEY_NSCameraUsageDescription = "Blind Spot uses the camera to detect obstacles ahead."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; INFOPLIST_KEY_UIBackgroundModes = audio; INFOPLIST_KEY_NSMotionUsageDescription = "Blind Spot checks that the phone is held upright."; TARGETED_DEVICE_FAMILY = 1; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1; }; };
+		AD = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = de.blindspot.app; PRODUCT_NAME = BlindSpot; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "Blind Spot"; INFOPLIST_KEY_NSCameraUsageDescription = "Blind Spot uses the camera to detect obstacles ahead."; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; INFOPLIST_KEY_UIBackgroundModes = audio; INFOPLIST_KEY_NSMotionUsageDescription = "Blind Spot checks that the phone is held upright."; TARGETED_DEVICE_FAMILY = 1; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 0.1; }; };
+		AA = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AB = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+	};
+	rootObject = A0;
+}
